@@ -1032,6 +1032,9 @@ class Weapon {
   get gravity() { return G; }
   /** 미리보기 길이 (프레임) */
   get previewSteps() { return 30; }
+  /** 무기를 고른 동안(끌기 전·끄는 중 모두) 보여 줄 사거리 안내 (기본은 없음). 드래그 앤 드롭은 잡을 수 있는 범위 원.
+      조준선과 달리 규칙 안내라 어두운 맵에서도 보이고, 그때는 revealTarget=false로 상대 위치는 알려 주지 않음 */
+  rangeGuide(ctx, game, o, aiming, revealTarget) {}
   /** 조준 미리보기: 기본은 바람 없는 포물선. 앞쪽 점은 크고 진하게, 멀수록 작고 옅게 */
   preview(ctx, game, o, aim) {
     const [vx0, vy0] = Weapon.velocity(aim.angle, aim.power, this.speed);
@@ -1181,26 +1184,76 @@ class GrappleShot extends Weapon {
     ctx.fillStyle = ok ? '#6bd17a' : '#a9adc1'; ctx.beginPath(); ctx.arc(r.x, r.y, 7, 0, 7); ctx.fill(); ctx.restore();
   }
 }
+/** 사거리 원 부품: "상대가 이 원 안에 있어야 쓸 수 있다"를 판정하고 화면에 그림.
+    판정과 그림이 같은 기준(몸 가운데)을 써서 보이는 대로 맞음. 무기가 컴포지션으로 가짐 */
+class ReachRing {
+  #r; #ok; #bad; #label;
+  constructor(radius, { ok = '#4cc9f0', bad = '#ff4d6d', label = '범위' } = {}) { this.#r = radius; this.#ok = ok; this.#bad = bad; this.#label = label; }
+  get radius() { return this.#r; }
+  distance(o, v) { return Math.hypot(v.x - o.x, v.centerY - o.centerY); }
+  contains(o, v) { return !!v?.alive && this.distance(o, v) <= this.#r; }
+  /** v가 없으면(어두운 맵) 원만 그림. emphasis: 평소·범위 밖이면 true(진하게). 끌어서 떨어질 자리가 보일 땐 false(조금 옅게, 그 그림이 주인공) */
+  draw(ctx, g, o, v, emphasis = true) {
+    const inside = this.contains(o, v), col = inside || !v ? this.#ok : this.#bad;
+    const c = g.world.bodyAnchor(o), R = this.#r * c.scale, t = performance.now() / 1000;
+    ctx.save();
+    // 안쪽을 옅게 칠해 "여기까지"가 한눈에 보이게
+    const grd = ctx.createRadialGradient(c.x, c.y, R * 0.55, c.x, c.y, R);
+    grd.addColorStop(0, col + '00'); grd.addColorStop(1, col + (emphasis ? '30' : '1c'));
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, Math.PI * 2); ctx.fill();
+    // 테두리: 가는 실선 + 굵은 움직이는 점선 (폰처럼 작은 화면에서도 보이게 굵게)
+    ctx.strokeStyle = col + 'aa'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = emphasis ? 6 : 4; ctx.setLineDash([22, 14]); ctx.lineDashOffset = -t * 30;
+    ctx.globalAlpha = emphasis ? 0.95 : 0.7; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (v?.alive) this.#drawTarget(ctx, g, c, v, R, inside, col, t);
+    // 내 머리 위 이름표 (원 꼭대기는 화면 밖일 때가 많아서)
+    const msg = !v?.alive ? `${this.#label} ${this.#r}px` : inside ? `${this.#label} · 잡을 수 있어요` : `${this.#label} 밖 · ${Math.ceil(this.distance(o, v) - this.#r)}px 더 다가가요`;
+    ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(msg).width + 26, lx = clamp(c.x, tw / 2 + 8, W - tw / 2 - 8), ly = Math.max(70, c.y - 92 * c.scale);
+    ctx.fillStyle = '#0f1222e6'; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 17, tw, 34, 17); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = col; ctx.fillText(msg, lx, ly + 1);
+    ctx.restore();
+  }
+  /** 상대 표시: 안이면 조준 표식, 밖이면 원 가장자리에서 상대까지 모자란 거리를 빨간 선으로 */
+  #drawTarget(ctx, g, c, v, R, inside, col, t) {
+    const p = g.world.bodyAnchor(v), d = Math.hypot(p.x - c.x, p.y - c.y) || 1, ux = (p.x - c.x) / d, uy = (p.y - c.y) / d;
+    const r = 34 * p.scale + Math.sin(t * 6) * 3;
+    ctx.strokeStyle = col; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + (inside ? t : 0);
+      ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * (r - 10), p.y + Math.sin(a) * (r - 10)); ctx.lineTo(p.x + Math.cos(a) * (r + 10), p.y + Math.sin(a) * (r + 10)); ctx.stroke();
+    }
+    if (!inside) {
+      ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.moveTo(c.x + ux * R, c.y + uy * R); ctx.lineTo(p.x - ux * r, p.y - uy * r); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+}
 class DragAndDrop extends Weapon {
   static RANGE = 6 * 48; // 캐릭터 6배
+  static REACH = 500; // 조정(12-06): 상대가 500px 안에 있어야 잡을 수 있음
+  #ring = new ReachRing(DragAndDrop.REACH, { label: '드래그 범위' });
   get cost() { return 80; }
   get name() { return '드래그 앤 드롭'; }
-  static REACH = 500; // 조정(12-06): 상대가 500px 안에 있어야 잡을 수 있음
   #target(g, o, a, p) {
     const v = g.opponentOf(o);
-    if (!v?.alive || Math.hypot(v.x - o.x, v.y - o.y) > DragAndDrop.REACH) return null;
+    if (!this.#ring.contains(o, v)) return null;
     return { v, x: g.findDropX(v.x + Math.cos(a) * p * DragAndDrop.RANGE, v.x) };
   }
-  blockReason(g, o, a, p) { const v = g.opponentOf(o); return !v?.alive ? '집을 상대가 없어요' : this.#target(g, o, a, p) ? null : '너무 멀어요 (500px 안)'; }
+  blockReason(g, o, a, p) { const v = g.opponentOf(o); return !v?.alive ? '집을 상대가 없어요' : this.#target(g, o, a, p) ? null : `너무 멀어요 (${DragAndDrop.REACH}px 원 안)`; }
   fire(g, o, a, p) {
     const t = this.#target(g, o, a, p);
     g.floatText(t.v.x, t.v.y - 100, '드래그!', '#4cc9f0');
     g.addProjectile(new GrabCarry(g, o, t.v, t.x));
   }
+  rangeGuide(ctx, g, o, aiming, revealTarget) {
+    const v = revealTarget ? g.opponentOf(o) : null;
+    this.#ring.draw(ctx, g, o, v, !aiming || !this.#ring.contains(o, v));
+  }
   preview(ctx, g, o, aim) {
     const t = this.#target(g, o, aim.angle, aim.power);
-    ctx.save(); ctx.strokeStyle = t ? '#4cc9f066' : '#ff4d4d88'; ctx.lineWidth = 2; ctx.setLineDash([4, 8]);
-    ctx.beginPath(); ctx.arc(o.x, o.centerY, DragAndDrop.REACH, 0, 7); ctx.stroke(); ctx.restore();
     if (!t) return;
     const gy = g.groundTop(t.x);
     ctx.save(); ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
@@ -3610,6 +3663,8 @@ class WorldRenderer {
   /** 머리 위 체력 바를 붙일 화면 점(몸 윗부분, 2D 캔버스 좌표). 정수로 맞춰 바가 반 픽셀씩 번지지 않게 함.
       2D는 게임 좌표 그대로, 3D는 카메라로 투영한 판자 위치(아래 ThreeWorldRenderer가 덮어씀) */
   hudAnchor(ch) { return { x: Math.round(ch.x), y: Math.round(ch.y - ch.bodyHeight) }; }
+  /** 몸 가운데가 화면에 보이는 점과 배율(게임 1px이 화면 몇 px인가). 범위 원처럼 몸에 붙여 그릴 때 씀 */
+  bodyAnchor(ch) { return { x: ch.x, y: ch.centerY, scale: 1 }; }
   onExplosion(x, y, r, color) {}
   dispose() {}
   motionOf(ch, dt) {
@@ -3921,6 +3976,12 @@ class ThreeWorldRenderer extends WorldRenderer {
   hudAnchor(ch) {
     const p = this.#probe.set(ch.x, -(ch.y - ch.bodyHeight), StandeeLayer.Z).project(this.#cam.camera);
     return { x: Math.round((p.x + 1) / 2 * W), y: Math.round((1 - p.y) / 2 * H) };
+  }
+  bodyAnchor(ch) {
+    const cam = this.#cam.camera, p = this.#probe.set(ch.x, -ch.centerY, StandeeLayer.Z).project(cam);
+    const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H;
+    const q = this.#probe.set(ch.x + 100, -ch.centerY, StandeeLayer.Z).project(cam);
+    return { x, y, scale: Math.abs((q.x + 1) / 2 * W - x) / 100 };
   }
   onExplosion(x, y, r, color) {
     for (const f of this.#flashes) { f.position.set(x, -y, 90); f.color.set(color); f.distance = r * 7; }
@@ -4659,6 +4720,7 @@ class Game {
     ctx.globalAlpha = 1;
     this.#drawFlood(ctx);
     this.fx.draw(ctx);
+    this.#drawRangeGuide(ctx);
     if (this.aim) this.#drawAim(ctx);
     if (this.#combo) this.#drawCombo(ctx);
     ctx.font = 'bold 18px sans-serif';
@@ -4728,6 +4790,13 @@ class Game {
     const tw = ctx.measureText(t).width + 16, cx = (a.x + o.x) / 2;
     ctx.fillStyle = '#0f1222cc'; ctx.beginPath(); ctx.roundRect(cx - tw / 2, y - 24, tw, 22, 11); ctx.fill();
     ctx.fillStyle = '#ffe066'; ctx.fillText(t, cx, y - 8); ctx.restore();
+  }
+  /** 무기 사거리 안내(마우스 드래그 앤 드롭 범위 원 등). 끌기 전에도 보여서 다가갈지 먼저 판단할 수 있음.
+      어두운 맵에서는 원만 보이고 상대 위치 표시는 숨김 */
+  #drawRangeGuide(ctx) {
+    const a = this.active;
+    if (!this.canAct || !a?.alive || this.#ending) return;
+    this.currentWeapon?.rangeGuide(ctx, this, a, !!this.aim, !this.map.dark);
   }
   #drawAim(ctx) {
     const w = this.currentWeapon, a = this.active, aim = this.aim;
