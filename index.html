@@ -254,6 +254,27 @@
   #sonline.on { background: #2f7d4f; color: #fff; }
   .ojoin input::placeholder { letter-spacing: 0; font-size: 15px; font-weight: 600; }
 
+/* ---- 화면 위 P1·P2 상자 떨림 방지 (2026-12-07) ----
+   막대는 폭(width) 대신 transform으로 줄여 줄 바꿈·재배치를 일으키지 않고,
+   글자·가운데 칸은 폭을 고정해 숫자 자릿수·차례 글자가 바뀌어도 상자 크기가 그대로 있게 함 */
+.bar > i { width: 100%; transform-origin: left center; transition: transform .15s ease-out; will-change: transform; }
+.pbox .row { flex-wrap: nowrap; }
+.pbox .row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#hud { grid-template-columns: minmax(0, 1fr) 230px minmax(0, 1fr); }
+#center { min-width: 0; }
+#turnText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 세로 화면: 조준 버튼(3줄)과 이동 버튼(2줄) 높이 차이로 화면 전체가 위아래로 출렁이지 않게 아래 칸 높이를 고정 */
+@media (orientation: portrait) { #leftPad, #rightPad { min-height: 216px; } }
+@media (orientation: portrait) and (max-width: 600px) {
+  #hud { grid-template-columns: 1fr 1fr; }
+  #center > #turnText { min-width: 0; flex: 0 1 auto; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #hud { grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr); }
+  #center > #turnText { min-width: 0; flex: 1 1 auto; }
+  #center > #timer, #center > #wind { flex: none; }
+}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1b1d2a">
@@ -1952,17 +1973,18 @@ class Character {
     this.vx = this.vy = 0; this.fallStart = null; this.#pull = null;
   }
   /** 체력 바·차례 표시·상태 (몸 그림은 월드 렌더러가 그림) */
-  drawHud(ctx, active) {
+  /** anchor: 몸 윗부분의 화면 점 (월드 렌더러가 정함, 정수 픽셀) */
+  drawHud(ctx, active, anchor) {
     if (!this.alive) return;
-    const w = 56, x = this.x - w / 2, y = this.y - this.bodyHeight - 32;
+    const cx = anchor.x, w = 56, x = cx - w / 2, y = anchor.y - 32;
     ctx.fillStyle = '#00000088'; ctx.fillRect(x, y, w, 7);
     ctx.fillStyle = this.player === 0 ? '#4cc9f0' : '#f72585';
     ctx.fillRect(x, y, w * this.hp / this.maxHp, 7);
-    if (active) { ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.moveTo(this.x - 7, y - 14); ctx.lineTo(this.x + 7, y - 14); ctx.lineTo(this.x, y - 5); ctx.fill(); }
+    if (active) { ctx.fillStyle = '#ff9f1c'; ctx.beginPath(); ctx.moveTo(cx - 7, y - 14); ctx.lineTo(cx + 7, y - 14); ctx.lineTo(cx, y - 5); ctx.fill(); }
     const fx = this.effects;
-    if (fx.length) { ctx.fillStyle = '#ffd166'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(fx.join(' · '), this.x, y - 18); }
+    if (fx.length) { ctx.fillStyle = '#ffd166'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(fx.join(' · '), cx, y - 18); }
     const icons = this.perkIcons;
-    if (icons.length) { ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(icons.join(''), this.x, y - (fx.length ? 34 : 18)); }
+    if (icons.length) { ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(icons.join(''), cx, y - (fx.length ? 34 : 18)); }
   }
 }
 class Scissors extends Character {
@@ -3585,6 +3607,9 @@ class WorldRenderer {
   drawProps(ctx, props) {}
   /** 캐릭터 몸을 2D 캔버스에 그림 (3D 렌더러는 render() 안에서 이미 그렸으므로 아무것도 안 함) */
   drawActors(game, ctx) {}
+  /** 머리 위 체력 바를 붙일 화면 점(몸 윗부분, 2D 캔버스 좌표). 정수로 맞춰 바가 반 픽셀씩 번지지 않게 함.
+      2D는 게임 좌표 그대로, 3D는 카메라로 투영한 판자 위치(아래 ThreeWorldRenderer가 덮어씀) */
+  hudAnchor(ch) { return { x: Math.round(ch.x), y: Math.round(ch.y - ch.bodyHeight) }; }
   onExplosion(x, y, r, color) {}
   dispose() {}
   motionOf(ch, dt) {
@@ -3796,7 +3821,7 @@ class PropLayer {
 class ThreeWorldRenderer extends WorldRenderer {
   static CHUNK = 32; static DEPTH = 110; static DIST = 1100;
   #T; #gl; #scene; #cam; #mesher; #mats; #chunks = new Map(); #dirty = new Set(); #res = [];
-  #flashes; #flashLife = 0; #last = performance.now(); #ro; #el; #overlay; #unsub; #still; #lost = false; #actors; #props;
+  #flashes; #flashLife = 0; #last = performance.now(); #ro; #el; #overlay; #unsub; #still; #lost = false; #actors; #props; #probe;
   constructor(THREE, terrain, theme, wrap, overlay, quality) {
     super(terrain, theme);
     const T = this.#T = THREE;
@@ -3812,6 +3837,7 @@ class ThreeWorldRenderer extends WorldRenderer {
     sc.background = new T.Color(sky.color);
     sc.fog = new T.Fog(sky.color, sky.fogNear, sky.fogFar);
     this.#cam = new ParallaxCamera(T, ThreeWorldRenderer.DIST);
+    this.#probe = new T.Vector3();
     this.#still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.#actors = new StandeeLayer(T, sc, theme.actorGlow);
     this.#props = new PropLayer(T, this.#actors.scene);
@@ -3889,6 +3915,12 @@ class ThreeWorldRenderer extends WorldRenderer {
     }
     ctx.clearRect(0, 0, W, H);
     this.theme.drawLabels(ctx);
+  }
+  /** 판자는 따라오는 카메라로 원근 투영되므로, 2D 좌표 대신 실제로 보이는 머리 위치에 바를 붙임
+      (그러지 않으면 카메라가 움직일 때마다 바와 몸이 서로 어긋나 흔들려 보임) */
+  hudAnchor(ch) {
+    const p = this.#probe.set(ch.x, -(ch.y - ch.bodyHeight), StandeeLayer.Z).project(this.#cam.camera);
+    return { x: Math.round((p.x + 1) / 2 * W), y: Math.round((1 - p.y) / 2 * H) };
   }
   onExplosion(x, y, r, color) {
     for (const f of this.#flashes) { f.position.set(x, -y, 90); f.color.set(color); f.distance = r * 7; }
@@ -4620,7 +4652,7 @@ class Game {
     this.fx.drawTrails(ctx, this);
     this.world.drawProps(ctx, props);   // 2D면 여기서 소품
     this.world.drawActors(this, ctx);   // 2D면 여기서 캐릭터 몸
-    this.characters.forEach(ch => ch.drawHud(ctx, ch === this.active && !this.over && !this.#ending));
+    this.characters.forEach(ch => ch.drawHud(ctx, ch === this.active && !this.over && !this.#ending, this.world.hudAnchor(ch)));
     this.projectiles.forEach(p => p.drawExtras(ctx));
     this.fx.drawSpeedLines(ctx, this);
     this.particles.forEach(p => { ctx.globalAlpha = clamp(p.life / 30, 0, 1); ctx.fillStyle = p.color; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); });
@@ -5496,8 +5528,34 @@ class WakeLock {
   }
 }
 
+/** 화면 위 P1·P2 상자(이름·체력·게이지). 칸은 처음에 한 번만 만들고,
+    값이 정수 단위로 바뀔 때만 글자와 막대 길이를 고친다.
+    (예전엔 게이지가 소수점으로 조금만 줄어도 상자 전체를 매 프레임 새로 그려 글자·막대가 떨렸음) */
+class PlayerPanel {
+  #el; #side; #name; #stat; #hp; #gauge; #last = '';
+  constructor(el, side) {
+    this.#el = el; this.#side = side;
+    el.innerHTML = `<div class="row"><b></b><span></span></div><div class="bar"><i></i></div><div class="bar"><i></i></div>`;
+    [this.#name, this.#stat] = el.querySelectorAll('.row > *');
+    [this.#hp, this.#gauge] = el.querySelectorAll('.bar > i');
+    this.#hp.style.background = side ? 'var(--p2)' : 'var(--p1)';
+  }
+  update(c) {
+    const hp = Math.round(c.hp), g = Math.round(c.gauge), fx = c.effects.join(', ');
+    const key = `${c.displayName}|${hp}|${c.maxHp}|${g}|${fx}`;
+    if (key === this.#last) return;
+    this.#last = key;
+    this.#name.textContent = `P${this.#side + 1} ${c.displayName}`;
+    this.#stat.textContent = `체력 ${hp} · 게이지 ${g}${fx ? ' · ' + fx : ''}`;
+    this.#stat.title = this.#stat.textContent;
+    this.#hp.style.transform = `scaleX(${clamp(hp / c.maxHp, 0, 1)})`;
+    this.#gauge.style.transform = `scaleX(${clamp(g / 100, 0, 1)})`;
+    this.#gauge.style.background = g > 100 ? 'var(--good)' : 'var(--accent)';
+  }
+}
+
 class App {
-  #canvas = $('cv'); #handoff; #wake = new WakeLock(); #flow; #net = null;
+  #canvas = $('cv'); #panels = [new PlayerPanel($('p0box'), 0), new PlayerPanel($('p1box'), 1)]; #handoff; #wake = new WakeLock(); #flow; #net = null;
   input = { left: false, right: false, jump: false };
   game = null;
   constructor() {
@@ -5579,19 +5637,13 @@ class App {
     $('over').classList.add('hidden');
     this.#flow.reset();
   }
-  static #pbox(c, i) {
-    const fx = c.effects.length ? ` · ${c.effects.join(', ')}` : '';
-    return `<div class="row"><b>P${i + 1} ${c.displayName}</b><span>체력 ${c.hp} · 게이지 ${Math.round(c.gauge)}${fx}</span></div>
-      <div class="bar"><i style="width:${c.hp / c.maxHp * 100}%;background:${i ? 'var(--p2)' : 'var(--p1)'}"></i></div>
-      <div class="bar"><i style="width:${Math.min(100, c.gauge)}%;background:${c.gauge > 100 ? 'var(--good)' : 'var(--accent)'}"></i></div>`;
-  }
   #updateHud() {
     const game = this.game;
     this.#handoff.sync(game);
     if (!game) return;
     game.characters.forEach((c, i) => {
-      const b = $(`p${i}box`), html = App.#pbox(c, i);
-      if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
+      const b = $(`p${i}box`);
+      this.#panels[i].update(c);
       b.classList.toggle('active', i === game.turns.current);
     });
     const a = game.active, aim = game.aim, act = game.canAct;
