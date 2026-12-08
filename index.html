@@ -209,38 +209,48 @@
   .sbox label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; font-size: 15px; }
   .sbox input { width: 22px; height: 22px; accent-color: var(--accent); }
   .sbox small { color: var(--muted); font-size: 12px; }
-  @media (min-width: 400px) { .sgrid { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 380px) { .stab { font-size: 14px; } .stab .cnt { display: none; } }
-  /* 가로 폰: 왼쪽 세로 탭 + 카드 + 오른쪽 상세 */
-  @media (orientation: landscape) and (max-height: 560px) {
-    .stop { padding: 2px 6px; } .sicon { min-height: 40px; } .sttl { font-size: 15px !important; }
-    #scrChar .sttl { visibility: hidden; }
-    .spicks { position: absolute; top: env(safe-area-inset-top, 0px); left: calc(60px + env(safe-area-inset-left, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); padding: 3px 0; background: none; }
-    .spick { min-height: 38px; } .spick img { width: 28px; height: 28px; }
-    .sbody { grid-template-columns: 92px 1fr minmax(240px, 34%); grid-template-rows: 1fr; }
-    .stabs { flex-direction: column; padding: 8px 0 8px 6px; gap: 6px; }
-    .stab { flex: 0 0 66px; flex-direction: column; gap: 0; border-radius: 12px 0 0 12px; border-bottom: 0; border-right: 4px solid transparent; font-size: 13px; }
-    .stab.on { border-right-color: var(--c); }
-    .sgridwrap { padding: 8px; }
-    .sgrid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .scard { padding: 6px; } .scard .nm { font-size: 14px; } .scard .meta { display: none; }
-    .sdetail.sheet { position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; }
-    .sdetail .hd { padding: 6px 10px; } .sdetail .hd img { width: 54px; height: 54px; } .sdetail h3 { font-size: 18px; }
-    .sdetail .bd { padding: 6px 10px; font-size: 13px; } .sdetail .ft { padding: 6px 10px; } .sdetail .sbtn { min-height: 44px; }
-    .ssheetBg, .sbottom, .sdetail.sheet::before { display: none; }
-    .smaps { padding: 8px 8px 70px; } .smgrid { grid-template-columns: repeat(3, 1fr); gap: 8px; } .smcard .hz { display: none; }
-    .smcard .thumb { aspect-ratio: 3 / 1; } .smcard .nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .smbar { padding: 6px 10px; } .smbar .sbtn { min-height: 44px; }
-  }
+  /* 가로 폰: 왼쪽 세로 탭 + 카드 + 오른쪽 상세 (배치는 LayoutWatcher가 #select에 붙이는 lay-* 클래스로 정함) */
+  #select.lay-compact .stop { padding: 2px 6px; }
+  #select.lay-compact .sicon { min-height: 40px; }
+  #select.lay-compact .sttl { font-size: 15px !important; }
+  #select.lay-compact #scrChar .sttl { visibility: hidden; }
+  #select.lay-compact .spicks { position: absolute; top: env(safe-area-inset-top, 0px); left: calc(60px + env(safe-area-inset-left, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); padding: 3px 0; background: none; }
+  #select.lay-compact .spick { min-height: 38px; }
+  #select.lay-compact .spick img { width: 28px; height: 28px; }
+  #select.lay-compact .sbody { grid-template-columns: clamp(76px, 12vw, 92px) 1fr clamp(200px, 34vw, 320px); grid-template-rows: 1fr; }
+  #select.lay-compact .stabs { flex-direction: column; padding: 8px 0 8px 6px; gap: 6px; }
+  #select.lay-compact .stab { flex: 0 0 66px; flex-direction: column; gap: 0; border-radius: 12px 0 0 12px; border-bottom: 0; border-right: 4px solid transparent; font-size: 13px; }
+  #select.lay-compact .stab.on { border-right-color: var(--c); }
+  #select.lay-compact .sgridwrap { padding: 8px; }
+  #select.lay-compact .sgrid { --cardMin: clamp(78px, 12vw, 120px); gap: 8px; }
+  #select.lay-compact .scard { padding: 6px; }
+  #select.lay-compact .scard .nm { font-size: 14px; }
+  #select.lay-compact .scard .meta { display: none; }
+  #select.lay-compact .sdetail.sheet { position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; }
+  #select.lay-compact .sdetail .hd { padding: 6px 10px; }
+  #select.lay-compact .sdetail .hd img { width: 54px; height: 54px; }
+  #select.lay-compact .sdetail h3 { font-size: 18px; }
+  #select.lay-compact .sdetail .bd { padding: 6px 10px; font-size: 13px; }
+  #select.lay-compact .sdetail .ft { padding: 6px 10px; }
+  #select.lay-compact .sdetail .sbtn { min-height: 44px; }
+  #select.lay-compact .ssheetBg, #select.lay-compact .sbottom, #select.lay-compact .sdetail.sheet::before { display: none; }
+  #select.lay-compact .smaps { padding: 8px 8px 70px; }
+  #select.lay-compact .smgrid { --mapMin: clamp(130px, 24vw, 220px); gap: 8px; }
+  #select.lay-compact .smcard .hz { display: none; }
+  #select.lay-compact .smcard .thumb { aspect-ratio: 3 / 1; }
+  #select.lay-compact .smcard .nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #select.lay-compact .smbar { padding: 6px 10px; }
+  #select.lay-compact .smbar .sbtn { min-height: 44px; }
+
   /* 넓은 화면(태블릿·PC) */
-  @media (min-width: 900px) and (min-height: 561px) {
-    .sbody { grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; }
-    .sgridwrap { grid-column: 1; grid-row: 2; padding-bottom: 16px; }
-    .sgrid { grid-template-columns: repeat(4, 1fr); }
-    .sdetail.sheet { grid-column: 2; grid-row: 1 / 3; position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--panel2); }
-    .ssheetBg, .sbottom, .sdetail.sheet::before { display: none; }
-    .smgrid { grid-template-columns: repeat(4, 1fr); }
-  }
+  #select.lay-wide .sbody { grid-template-columns: 1fr clamp(300px, 30vw, 400px); grid-template-rows: auto 1fr; }
+  #select.lay-wide .sgridwrap { grid-column: 1; grid-row: 2; padding-bottom: 16px; }
+  #select.lay-wide .sgrid { --cardMin: clamp(120px, 11vw, 160px); }
+  #select.lay-wide .sdetail.sheet { grid-column: 2; grid-row: 1 / 3; position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--panel2); }
+  #select.lay-wide .ssheetBg, #select.lay-wide .sbottom, #select.lay-wide .sdetail.sheet::before { display: none; }
+  #select.lay-wide .smgrid { --mapMin: clamp(200px, 20vw, 300px); }
+
 
   /* 온라인 대전 */
   .sbox.onl { gap: 10px; text-align: center; }
@@ -285,6 +295,31 @@
 .sempty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 30px 10px; line-height: 1.6; }
 .stags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .stags span { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--role) 70%, transparent); color: var(--ink); }
+
+/* ---- 반응형 자동 조절 + 스크롤·떨림 고침 (2026-12-08) ----
+   1) 게임 버튼용 공통 규칙(button { touch-action: none })이 카드·칩·맵 카드에도 걸려,
+      카드 위에서 끌면 스크롤이 안 됐음 → 고르는 화면·오버레이 버튼은 스크롤 허용(manipulation)
+   2) 누르면 0.97배로 줄어드는 효과가 스크롤하는 손가락 밑 카드마다 걸려 화면이 떨려 보였음 → 카드류는 크기 변화 없음
+   3) 칸 수를 화면 폭에 맞춰 자동으로 (auto-fill + clamp): 폰 2~3칸, 태블릿 4~5칸, PC 6칸 이상 */
+#select, .overlay { -webkit-tap-highlight-color: transparent; }
+#select button, .overlay button { touch-action: manipulation; }
+#select .scard:active, #select .smcard:active, #select .schip:active, #select .stab:active { transform: none; }
+#select .scard:active:not(.sel) { background: var(--panel); border-color: #ffffff22; }
+.sgrid { --cardMin: clamp(96px, 27vw, 150px); grid-template-columns: repeat(auto-fill, minmax(min(var(--cardMin), 100%), 1fr)); gap: clamp(6px, 2vw, 12px); }
+.smgrid { --mapMin: clamp(150px, 42vw, 260px); grid-template-columns: repeat(auto-fill, minmax(min(var(--mapMin), 100%), 1fr)); }
+.scard .nm { font-size: clamp(13px, 3.6vw, 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scard img { max-width: min(120px, 100%); }
+.sgridwrap, .smaps, .sdetail .bd { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.sdetail.sheet { max-height: calc(var(--sel-h, 100dvh) * 0.7); }
+#select.lay-compact .sdetail.sheet, #select.lay-wide .sdetail.sheet { max-height: none; }
+/* 아주 낮은 가로 화면(높이 ≤ 340px): 위 줄·탭을 더 줄여 카드 칸을 확보 */
+@media (max-height: 340px) {
+  #select.lay-compact .sicon { min-height: 34px; min-width: 40px; }
+  #select.lay-compact .spick { min-height: 32px; }
+  #select.lay-compact .stab { flex-basis: 54px; }
+}
+#select.lay-compact .sdetail .go { white-space: nowrap; font-size: clamp(13px, 2.4vw, 16px); padding: 0 10px; }
+#select.lay-compact .tNew, #select.lay-compact .tEasy, #select.lay-compact .tP { top: 3px; font-size: 10px; padding: 1px 5px; }
 
 /* ---- 전체화면 게임 화면 (2026-12-07) ----
    게임판(판정 1280×640)은 화면에 꽉 맞추고, 남는 가장자리는 #bleed가 맵 가장자리를 늘려 채움.
@@ -407,6 +442,22 @@
   .gbtn.go { min-height: 42px; margin-top: 4px; }
 }
 #rotate { z-index: 30; } #gmenu, #ghelp { z-index: 25; }
+
+/* ---- 위쪽 HUD 떨림 고침 (2026-12-08) ----
+   1) 위 가운데 알약은 글자 길이(판 수·이름·서든데스·바람)에 따라 폭이 바뀌며 좌우로 움찔했음 → 폭 고정, 글자는 말줄임
+   2) 움직이는 3D 게임판 위의 반투명 흐림(backdrop-filter)은 매 프레임 다시 흐려야 해서 일부 폰 GPU에서 깜빡임 → 끄고 진한 반투명 바탕
+   3) 좁은 세로 화면에서 P1·P2 카드가 서로 겹쳤음 → 남는 폭을 반씩 나눠 씀 */
+#hud #center { width: min(clamp(170px, 24vw, 260px), calc(100vw - 2 * clamp(150px, 21vw, 240px) - 90px)); max-width: none; }
+#center .ctx { flex: 1; }
+#hud #center, #hud .pbox, #hud button { backdrop-filter: none; -webkit-backdrop-filter: none; }
+#hud #center, #hud .pbox { background: #1d2030e6; }
+#hud button { background-color: #1d2030e6; }
+#hud #center, #hud .pbox, #hud #actPad { contain: layout paint; }
+@media (orientation: portrait) {
+  #hud #center { width: min(300px, calc(100vw - 16px)); }
+  #hud .pbox { width: calc((100vw - var(--l) - var(--r) - 52px - 8px) / 2); max-width: 240px; }
+}
+#hud .pbox .row b { min-width: 0; flex: 1 1 auto; }
 
 </style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -6670,12 +6721,43 @@ class PickTracker {
   reset() { this.#picks = [null, null]; this.#turn = this.#side ?? 0; }
 }
 
-/** 화면 크기: 가로 폰·넓은 화면이면 상세를 옆 패널로 */
+/** 화면 크기 → 배치 한 가지로 정함 (CSS와 JS가 같은 답을 쓰도록 #select에 lay-* 클래스를 붙임, 2026-12-08)
+ *  sheet  : 세로 폰·작은 태블릿 (카드 + 아래에서 올라오는 상세 시트)
+ *  compact: 가로 폰 (왼쪽 세로 탭 + 카드 + 오른쪽 상세)
+ *  wide   : 넓은 화면 (카드 + 오른쪽 상세)
+ *  높이는 "이 폭에서 본 가장 큰 높이"를 씀: 키보드·주소창이 잠깐 높이를 줄여도 배치가 바뀌며 깜빡이지 않게 함 */
 class LayoutWatcher {
-  static #q = matchMedia('(orientation: landscape) and (max-height: 560px), (min-width: 900px) and (min-height: 561px)');
-  static get side() { return LayoutWatcher.#q.matches; }
-  static listen(fn) { LayoutWatcher.#q.addEventListener?.('change', fn); }
+  static #mode = null; static #fns = new Set(); static #tall = new Map(); static #h = 0; static #t = 0;
+  static get mode() { if (!LayoutWatcher.#mode) LayoutWatcher.#measure(false); return LayoutWatcher.#mode; }
+  static get side() { return LayoutWatcher.mode !== 'sheet'; }
+  static listen(fn) { LayoutWatcher.#fns.add(fn); }
+  static classify(w, h) {
+    if (w >= 900 && h >= 561) return 'wide';
+    if (w > h * 1.15 && h <= 560) return 'compact';
+    return 'sheet';
+  }
+  static install() {
+    const later = () => { clearTimeout(LayoutWatcher.#t); LayoutWatcher.#t = setTimeout(() => LayoutWatcher.#measure(true), 120); };
+    addEventListener('resize', later);
+    addEventListener('orientationchange', later);
+    LayoutWatcher.#measure(false);
+  }
+  static #measure(notify) {
+    const w = Math.round(innerWidth), h = Math.round(innerHeight);
+    // 폭마다 본 가장 큰 높이를 기억 (돌리면 폭이 바뀌어 따로 기억됨). 마우스 기기는 창 높이를 직접 줄이므로 지금 높이 그대로
+    const key = Math.round(w / 16), fine = matchMedia('(pointer: fine)').matches;
+    const tall = fine ? h : Math.max(LayoutWatcher.#tall.get(key) ?? 0, h);
+    LayoutWatcher.#tall.set(key, tall); LayoutWatcher.#h = tall;
+    const m = LayoutWatcher.classify(w, LayoutWatcher.#h);
+    const el = document.getElementById('select');
+    el?.style.setProperty('--sel-h', `${LayoutWatcher.#h}px`);
+    if (m === LayoutWatcher.#mode) return;
+    LayoutWatcher.#mode = m;
+    if (el) { el.classList.remove('lay-sheet', 'lay-compact', 'lay-wide'); el.classList.add(`lay-${m}`); el.dataset.lay = m; }
+    if (notify) LayoutWatcher.#fns.forEach(fn => fn(m));
+  }
 }
+LayoutWatcher.install();
 
 const tap = () => { try { navigator.vibrate?.(10); } catch { /* 진동 없음 */ } };
 
@@ -6705,7 +6787,9 @@ class RoleFilter {
     this.#el.innerHTML = `<button class="schip ${this.#cur ? '' : 'on'}" data-all>전체</button>` +
       ROLE_FILTERS.map(f => `<button class="schip ${f === this.#cur ? 'on' : ''}" data-f="${f}" title="${ROLE_FILTER_DESC[f]}">${f}<i></i></button>`).join('');
     this.#el.querySelectorAll('.schip').forEach(b => b.onclick = () => { tap(); this.set(b.dataset.f ?? this.#cur); });
-    this.#el.querySelector('.schip.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+    // scrollIntoView는 카드 목록(세로)까지 움직여 화면이 튀므로, 칩 줄만 가로로 맞춤
+    const on = this.#el.querySelector('.schip.on'), el = this.#el;
+    if (on) { const l = on.offsetLeft - el.offsetLeft, r = l + on.offsetWidth; if (l < el.scrollLeft) el.scrollLeft = l - 8; else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 8; }
   }
 }
 
@@ -6775,8 +6859,11 @@ class DetailSheet extends DetailView {
   constructor(el, bg, ...a) {
     super(el, ...a); this.#bg = bg; bg.onclick = () => this.close();
     let y0 = null;
-    el.ontouchstart = e => { y0 = e.touches[0].clientY; };
-    el.ontouchend = e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 70) this.close(); y0 = null; };
+    el.addEventListener('touchstart', e => {
+      const bd = el.querySelector('.bd'), inBody = bd?.contains(e.target);
+      y0 = inBody && bd.scrollTop > 0 ? null : e.touches[0].clientY;   // 본문이 스크롤된 상태면 닫기 끌기로 보지 않음
+    }, { passive: true });
+    el.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) this.close(); y0 = null; }, { passive: true });
   }
   open() { this.el.classList.add('on'); this.#bg.classList.add('on'); }
   close() { this.el.classList.remove('on'); this.#bg.classList.remove('on'); }
@@ -6807,7 +6894,7 @@ class CharacterSelectScreen extends SelectScreen {
     $('srnd').onclick = () => this.#random();
     $('sopen').onclick = () => { if (this.#sel) this.#detail.show(this.#sel, this.#who()); };
     let x0 = null, y0 = 0; const gw = $('sgridwrap');
-    gw.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    gw.addEventListener('touchstart', e => { if (e.target.closest?.('.sfilters')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });  // 칩 줄을 옆으로 밀 때는 탭을 바꾸지 않음
     gw.addEventListener('touchend', e => {
       if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) this.#tabs.step(dx < 0 ? 1 : -1);
@@ -6987,6 +7074,19 @@ const STORE = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장소 없음 */ } },
 };
+
+/** 화면 글자·클래스를 "값이 바뀔 때만" 고침 (2026-12-08)
+ *  매 프레임 textContent를 다시 넣으면 같은 글자라도 글자 칸을 새로 만들어 배치·그리기를 다시 하므로,
+ *  위 가운데 알약(타이머·차례 글자)이 일부 폰에서 떨려 보였음 */
+class DomWriter {
+  #last = new WeakMap();
+  #memo(el) { let m = this.#last.get(el); if (!m) this.#last.set(el, m = {}); return m; }
+  text(el, v) { v = String(v); const m = this.#memo(el); if (m.text !== v) { m.text = v; el.textContent = v; } }
+  cls(el, name, on) { on = !!on; const m = this.#memo(el), k = 'c:' + name; if (m[k] !== on) { m[k] = on; el.classList.toggle(name, on); } }
+  className(el, v) { const m = this.#memo(el); if (m.cn !== v) { m.cn = v; el.className = v; } }
+  style(el, prop, v) { const m = this.#memo(el), k = 's:' + prop; if (m[k] !== v) { m[k] = v; el.style.setProperty(prop, v); } }
+  prop(el, name, v) { if (el[name] !== v) el[name] = v; }
+}
 
 /** 게임판(2:1)을 화면 전체에 꽉 맞춤 (전체화면 개편: 세로 화면도 같은 규칙) */
 class ViewportFitter {
@@ -7343,11 +7443,12 @@ class CoachHint {
   get text() { return Object.entries(CoachHint.LINES).filter(([k]) => !this.#done.has(k)).map(([, v]) => v).join('<br>'); }
 }
 
-/** 확대·스크롤·길게 누르기 메뉴 막기 (게임 화면 밖 오버레이는 스크롤 허용) */
+/** 확대·스크롤·길게 누르기 메뉴 막기
+ *  막는 리스너는 게임 화면(#app)에만 붙임: 문서 전체에 passive:false로 붙이면 고르는 화면 스크롤이
+ *  매번 JS를 기다려 일부 폰에서 버벅이고 떨림 (2026-12-08). 오버레이는 CSS(touch-action·overscroll)로 처리 */
 class TouchGuard {
   static install() {
-    const inOverlay = t => t instanceof Element && t.closest('.overlay');
-    document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !inOverlay(e.target)) e.preventDefault(); }, { passive: false });
+    $('app').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
     ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
   }
 }
@@ -7427,6 +7528,7 @@ class App {
   #canvas = $('cv'); #panels = [new PlayerPanel($('p0box'), 0), new PlayerPanel($('p1box'), 1)]; #handoff; #wake = new WakeLock(); #flow; #net = null;
   #fitter; #bleed; #menu; #lastTurn = -1; #lastSlot = ''; #portrait = matchMedia('(orientation: portrait)');
   input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
+  #dom = new DomWriter();
   game = null; messages = new HudMessages(); coach = new CoachHint(); portraitOk = false; viewScale = 1;
   constructor() {
     this.#fitter = new ViewportFitter($('stage'), $('wrap'));
@@ -7522,20 +7624,21 @@ class App {
   #updateHud() {
     const game = this.game;
     this.#handoff.sync(game);
-    $('rotate').classList.toggle('hidden', !game || !this.#portrait.matches || this.portraitOk);
+    const d = this.#dom;
+    d.cls($('rotate'), 'hidden', !game || !this.#portrait.matches || this.portraitOk);
     if (!game) return;
     game.characters.forEach((c, i) => {
       this.#panels[i].update(c);
-      $(`p${i}box`).classList.toggle('active', i === game.turns.current);
+      d.cls($(`p${i}box`), 'active', i === game.turns.current);
     });
     const a = game.active, aim = game.aim, act = game.canAct, mine = game.isMyTurn, t = game.turns;
     const sd = game.sudden.info, color = t.current ? 'var(--p2)' : 'var(--p1)';
     const who = game.localSide === null ? `P${t.current + 1} ${a.displayName}` : mine ? '내 차례' : this.#net?.waiting ? '상대 차례 · 받는 중' : '상대 차례';
-    $('turnText').textContent = `${t.round}판 · ${who}${sd ? ' · ' + sd.name : ''}`;
-    $('turnText').style.color = sd?.color ?? color;
+    d.text($('turnText'), `${t.round}판 · ${who}${sd ? ' · ' + sd.name : ''}`);
+    d.style($('turnText'), 'color', sd?.color ?? color);
     const app = $('app');
-    app.classList.toggle('theirTurn', game.localSide !== null && !mine && !game.over);
-    app.classList.toggle('p0', t.current === 0);
+    d.cls(app, 'theirTurn', game.localSide !== null && !mine && !game.over);
+    d.cls(app, 'p0', t.current === 0);
     if (t.turnNumber !== this.#lastTurn && !game.awaitingHandoff) {
       this.#lastTurn = t.turnNumber;
       this.messages.banner(game.localSide === null ? `P${t.current + 1} ${a.displayName} 차례` : mine ? '내 차례!' : '상대 차례', color);
@@ -7544,33 +7647,33 @@ class App {
     const [ox, oy] = game.fx.offset, tf = ox || oy ? `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)` : '';
     if ($('wrap').style.transform !== tf) $('wrap').style.transform = tf;
     const left = t.timeLeft;
-    $('timer').textContent = left; $('timer').classList.toggle('low', left <= 5); $('ring').classList.toggle('low', left <= 5);
-    $('ring').style.setProperty('--p', `${clamp(left / 30, 0, 1) * 100}%`);
+    d.text($('timer'), left); d.cls($('timer'), 'low', left <= 5); d.cls($('ring'), 'low', left <= 5);
+    d.style($('ring'), '--p', `${clamp(left / 30, 0, 1) * 100}%`);
     const wl = game.wind.level;
-    $('wind').textContent = wl === 0 ? '바람 ·' : `바람 ${(wl > 0 ? '➜' : '⬅').repeat(Math.abs(wl))}`;
+    d.text($('wind'), wl === 0 ? '바람 ·' : `바람 ${(wl > 0 ? '➜' : '⬅').repeat(Math.abs(wl))}`);
     // 스킬 칩: 지금 스킬 · 비용 · 게이지 모자라면 흐리게
     const w = game.currentWeapon, n = game.skillNumber, chip = $('skillChip');
-    $('chipN').textContent = `스킬${n}`; $('chipName').textContent = w.name; $('chipCost').textContent = `게이지 ${w.cost}`;
-    chip.classList.toggle('s2', n === 2); chip.classList.toggle('s3', n === 3);
-    chip.classList.toggle('no', a.gauge < w.cost); chip.disabled = !act;
+    d.text($('chipN'), `스킬${n}`); d.text($('chipName'), w.name); d.text($('chipCost'), `게이지 ${w.cost}`);
+    d.cls(chip, 's2', n === 2); d.cls(chip, 's3', n === 3);
+    d.cls(chip, 'no', a.gauge < w.cost); d.prop(chip, 'disabled', !act);
     const slot = `${t.turnNumber}|${game.weaponSlot}`;
     if (slot !== this.#lastSlot) { if (this.#lastSlot.startsWith(`${t.turnNumber}|`) && a.gauge < w.cost) this.messages.toast(`${w.name} · 게이지 ${w.cost} 필요`); this.#lastSlot = slot; }
     // 발사·취소·턴 종료
     const locked = !!aim?.locked && mine, fire = $('fire');
-    fire.textContent = !mine ? '상대 차례' : locked ? '발사!' : '조준';
-    fire.classList.toggle('ready', locked); fire.classList.toggle('wait', !mine);
-    fire.disabled = !act || (!locked && a.gauge < w.cost);
-    $('cancelAim').classList.toggle('hidden', !(aim && mine));
-    $('endTurn').disabled = !act;
-    for (const id of ['left', 'right', 'jump']) $(id).disabled = !act;
+    d.text(fire, !mine ? '상대 차례' : locked ? '발사!' : '조준');
+    d.cls(fire, 'ready', locked); d.cls(fire, 'wait', !mine);
+    d.prop(fire, 'disabled', !act || (!locked && a.gauge < w.cost));
+    d.cls($('cancelAim'), 'hidden', !(aim && mine));
+    d.prop($('endTurn'), 'disabled', !act);
+    for (const id of ['left', 'right', 'jump']) d.prop($(id), 'disabled', !act);
     // 장치 말풍선: 캐릭터 머리 위 조금 옆
     const it = act ? game.interaction : null, wa = $('wAct');
-    wa.classList.toggle('hidden', !it);
-    if (it) { wa.textContent = `${it.label} ${it.cost}`; wa.disabled = a.gauge < it.cost; const h = game.world.hudAnchor(a); this.#place(wa, h.x, h.y - 48); }
+    d.cls(wa, 'hidden', !it);
+    if (it) { d.text(wa, `${it.label} ${it.cost}`); d.prop(wa, 'disabled', a.gauge < it.cost); const h = game.world.hudAnchor(a); this.#place(wa, h.x, h.y - 48); }
     // 손짓 힌트: 처음 몇 차례만, 내 캐릭터 옆
     const hint = $('hint'), txt = act && !aim && !game.combo ? this.coach.text : '';
-    hint.classList.toggle('hidden', !txt);
-    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; hint.className = right ? 'r' : 'l'; this.#place(hint, b.x + (right ? 46 : -46), b.y); }
+    if (!txt) d.className(hint, 'hidden');
+    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; d.className(hint, right ? 'r' : 'l'); this.#place(hint, b.x + (right ? 46 : -46), b.y); }
     if (game.over && $('over').classList.contains('hidden')) {
       const win = game.characters.findIndex(c => c.alive);
       $('overText').textContent = win < 0 ? '무승부!' : `P${win + 1} ${game.characters[win].displayName} 승리!`;
