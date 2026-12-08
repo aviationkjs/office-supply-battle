@@ -459,6 +459,45 @@
 }
 #hud .pbox .row b { min-width: 0; flex: 1 1 auto; }
 
+/* ---- 스킬 버튼 길게 눌러 설명 보기 (2026-12-08) ----
+   누르는 동안 버튼 안쪽 아래에 막대만 차오름(transform). 버튼 크기·위치는 그대로라 HUD가 떨리지 않음 */
+#hud #skillChip { position: relative; overflow: hidden; }
+#hud #skillChip:active { transform: none; }
+#hud #skillChip.off { opacity: .4; }
+#skillChip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffffcc; transform: scaleX(0); transform-origin: left; pointer-events: none; }
+#skillChip.holding::after { transform: scaleX(1); transition: transform .45s linear; }
+#skillInfo { left: 50%; top: calc(var(--t) + 58px); transform: translateX(-50%); width: min(640px, calc(100vw - var(--l) - var(--r) - 16px));
+  max-height: calc(100% - var(--t) - var(--b) - 66px); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 8px; z-index: 5;
+  background: #141726f2; border: 2px solid var(--accent); border-radius: 16px; box-shadow: 0 10px 30px #000a; color: var(--ink); font-size: 13px; line-height: 1.4; text-align: left; }
+#skillInfo.s-special { border-color: #c77dff; } #skillInfo.s-utility { border-color: var(--good); }
+#skillInfo .si-tabs { display: flex; gap: 6px; flex: none; overflow-x: auto; scrollbar-width: none; }
+#hud #skillInfo .si-tabs button { flex: none; display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; background: #262a40; color: var(--muted); white-space: nowrap; touch-action: manipulation; }
+#hud #skillInfo .si-tabs button:active { transform: none; }
+#skillInfo .si-tabs i { font-style: normal; font-size: 11px; font-weight: 900; opacity: .8; }
+#hud #skillInfo .si-tabs button.on { background: var(--accent); color: #1d2030; font-weight: 800; }
+#hud #skillInfo.s-special .si-tabs button.on { background: #c77dff; } #hud #skillInfo.s-utility .si-tabs button.on { background: var(--good); }
+#skillInfo .si-head { display: flex; align-items: baseline; gap: 8px; flex: none; min-width: 0; }
+#skillInfo .si-head .n { font-size: 11px; font-weight: 900; border-radius: 6px; padding: 1px 7px; background: var(--accent); color: #1d2030; flex: none; align-self: center; }
+#skillInfo.s-special .si-head .n { background: #c77dff; } #skillInfo.s-utility .si-head .n { background: var(--good); }
+#skillInfo .si-head b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#skillInfo .si-head em { font-style: normal; color: var(--muted); font-size: 12px; white-space: nowrap; }
+#skillInfo .si-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; min-height: 0; }
+#skillInfo dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; }
+#skillInfo dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#skillInfo dd { margin: 0; font-weight: 700; }
+#skillInfo dd.gl { color: #ffd166; font-weight: 700; }
+#skillInfo ul { margin: 0; padding-left: 18px; }
+#skillInfo li { margin: 1px 0; } #skillInfo li.none { color: var(--muted); list-style: none; margin-left: -18px; }
+#skillInfo p { margin: 4px 0 0; }
+#skillInfo p:empty { display: none; }
+#skillInfo .si-tip { color: #9fe3b0; }
+#skillInfo .si-rule { color: var(--muted); font-size: 12px; }
+#skillInfo .si-ab { font-size: 12px; color: #d9dbe8; } #skillInfo .si-ab b { color: #ffd166; margin-right: 4px; }
+#skillInfo .si-foot { color: var(--muted); font-size: 11px; text-align: center; margin: 0; flex: none; }
+@media (max-width: 520px) { #skillInfo .si-body { grid-template-columns: 1fr; } }
+@media (orientation: portrait) { #skillInfo { top: calc(var(--t) + 110px); max-height: calc(100% - var(--t) - var(--b) - 210px); } }
+@media (max-height: 430px) { #skillInfo { top: calc(var(--t) + 50px); max-height: calc(100% - var(--t) - var(--b) - 56px); padding: 8px 10px 6px; gap: 4px; } #skillInfo .si-head b { font-size: 16px; } }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1b1d2a">
@@ -482,7 +521,7 @@
     <button id="endTurn" aria-label="턴 종료 (길게 누르기)"><i id="endFill"></i><span>턴 종료</span></button>
     <div id="actPad">
       <button id="cancelAim" class="hidden" aria-label="조준 취소">✕</button>
-      <button id="skillChip" aria-label="스킬 바꾸기"><span class="n" id="chipN">스킬1</span><span class="tx"><b id="chipName"></b><em id="chipCost"></em></span></button>
+      <button id="skillChip" aria-label="스킬 바꾸기 (길게 누르면 설명)"><span class="n" id="chipN">스킬1</span><span class="tx"><b id="chipName"></b><em id="chipCost"></em></span></button>
       <button id="fire">조준</button>
     </div>
     <div id="ghostPad" class="hidden">
@@ -492,6 +531,15 @@
     </div>
     <button id="wAct" class="hidden">PC 조작 20</button>
     <div id="hint" class="hidden"></div>
+    <div id="skillInfo" class="hidden" role="dialog" aria-label="스킬 설명">
+      <div class="si-tabs"></div>
+      <div class="si-head"></div>
+      <div class="si-body">
+        <div class="si-col"><dl class="si-rows"></dl></div>
+        <div class="si-col"><ul class="si-fx"></ul><p class="si-tip"></p><p class="si-rule"></p><p class="si-ab"></p></div>
+      </div>
+      <p class="si-foot">아무 곳이나 누르면 닫혀요</p>
+    </div>
     <div id="banner"></div>
     <div id="toast"></div>
   </div>
@@ -525,9 +573,10 @@
       <b>빈 곳 톡</b><span>그쪽으로 돌아보기 (게이지 안 씀)</span>
       <b>위로 휙 쓸기</b><span>점프. 비스듬히 쓸면 그쪽으로, 똑바로 쓸면 제자리 점프</span>
       <b>화살표 끝 끌기</b><span>고정한 조준의 각도·힘을 손으로 고치기. 반대쪽으로 끌면 방향도 바뀜</span>
+      <b>스킬 버튼 꾹</b><span>스킬 설명 자세히 보기 (피해·사거리·바람·효과·게이지)</span>
       <b>턴 종료</b><span>실수 방지로 길게 눌러요</span>
     </div>
-    <p class="gnote keys">PC: A D 이동 · W/스페이스 점프 · S 돌아보기 · Q/Tab 스킬 · 1 2 3 스킬 바로 · E 장치 · Enter 발사 · X/오른쪽 클릭 조준 취소 · 조준 고정 중 ↑↓ 각도, ←→ 힘</p>
+    <p class="gnote keys">PC: A D 이동 · W/스페이스 점프 · S 돌아보기 · Q/Tab 스킬 · 1 2 3 스킬 바로 · I 스킬 설명 · E 장치 · Enter 발사 · X/오른쪽 클릭 조준 취소 · 조준 고정 중 ↑↓ 각도, ←→ 힘</p>
     <button class="gbtn go" id="ghClose">해 볼게요</button>
   </div>
 </div>
@@ -1428,6 +1477,8 @@ class Ray {
 class Weapon {
   get cost() { return 40; }
   get name() { return ''; }
+  /** 길게 누르면 보이는 설명 (6f-skillinfo.js의 SkillGuide 책). 특별한 무기는 덮어써서 바꿈 */
+  describe(owner) { return SkillGuide.entry(this.name); }
   /** 포물선 탄의 최대 속도 (미리보기도 같은 값을 씀) */
   get speed() { return 16; }
   /** 이 무기를 쓰면 '공격'으로 치는가 (충전기 충전 판정) */
@@ -5663,6 +5714,13 @@ class Paste extends Weapon {
   get cost() { return 80; }
   get name() { return '붙여넣기'; }
   #w(o) { const w = o.ability(ScanMemory)?.weapon; return w instanceof Paste ? null : w; }
+  /** 스캔해 둔 기술이 있으면 그 기술 설명을 함께 보여 줌 */
+  describe(o) {
+    const w = o ? this.#w(o) : null;
+    if (!w) return super.describe(o);
+    const e = w.describe(o);
+    return { ...e, k: `복사한 「${w.name}」 · ${e.k}`, fx: [...e.fx, '스캔한 기술은 몇 번이든 다시 붙여넣을 수 있음'] };
+  }
   blockReason(g, o, a, p) { const w = this.#w(o); return w ? w.blockReason(g, o, a, p) : '먼저 스캔 빛으로 상대를 맞히세요'; }
   get speed() { return 16; }
   fire(g, o, a, p) { const w = this.#w(o); g.floatText(o.x, o.y - 120, `붙여넣기: ${w.name}`, '#6bd17a'); w.fire(g, o, a, p); }
@@ -5943,6 +6001,152 @@ const ROLE_FILTER_DESC = {"정밀": "직선·저격처럼 정확히 노려 맞�
   const fix = (k, o) => Object.assign(ROSTER.find(e => e.key === k), o);
   fix('bookshelf', { changed: 'basic', desc: '체력 150 · 책 모서리 치기 35 · 책사태' });
   fix('charger', { changed: 'both', desc: '플러그 꽂기 25 + 전기 장판 · 스파크 돌진' });
+}
+
+/* ================= 스킬 설명 (2026-12-08: 스킬 버튼 길게 누르기) =================
+   스킬 하나의 설명은 SkillGuide 책에서 무기 이름으로 찾는다. 무기는 Weapon.describe(owner)로 자기 설명을 내놓고
+   (2-weapons.js 기본, 붙여넣기는 6a4-new.js에서 덮어써 복사해 온 기술 설명), 화면은 SkillCard 한 장만 받아 그린다.
+   책 항목: k 방식 · d 피해 · r 사거리·범위 · w 바람 · fx 특수 효과(여러 줄) · tip 쓰는 요령 */
+
+/** 화면에 그릴 스킬 설명 한 장 (값 객체: 만들 때 정하고 바꾸지 않음) */
+class SkillCard {
+  #v;
+  constructor(v) { this.#v = Object.freeze({ fx: [], rows: [], ...v }); }
+  get number() { return this.#v.number; }
+  get slotLabel() { return this.#v.slotLabel; }
+  get name() { return this.#v.name; }
+  get cost() { return this.#v.cost; }
+  get rows() { return this.#v.rows; }
+  get fx() { return this.#v.fx; }
+  get tip() { return this.#v.tip ?? ''; }
+  get gaugeLine() { return this.#v.gaugeLine ?? ''; }
+  get rule() { return this.#v.rule ?? ''; }
+  get ability() { return this.#v.ability ?? ''; }
+  get owner() { return this.#v.owner ?? ''; }
+}
+
+class SkillGuide {
+  static #NONE = { k: '-', d: '-', r: '-', w: '-', fx: [] };
+  /** 근접 공통 규칙 (돌격 능력) */
+  static MELEE_NOTE = '근접 돌격: 걷기 게이지 절반, 60 넘게 다가간 뒤 받는 피해 -25%, 내 폭발에 내가 받는 피해 절반';
+  static #BOOK = {
+    /* ---- 근접 ---- */
+    '칼날 찌르기': { k: '근접 찌르기 (직선)', d: '40', r: '앞으로 110 (몸 2칸쯤)', w: '없음', fx: ['지나간 자리 지형을 잘라 냄', '필살기 뒤 2턴 동안 사거리 절반'], tip: '금속 벽은 못 뚫어요' },
+    '칼날 똑': { k: '파편 3개 부채꼴 발사', d: '한 개 25 (3개 다 맞으면 75)', r: '포물선, 빠름', w: '약함 (0.5배)', fx: ['쓰고 나면 2턴 동안 칼날 찌르기 사거리 절반'] },
+    '책 모서리 치기': { k: '근접 내려치기 (직선)', d: '35', r: '앞으로 110', w: '없음', fx: ['상대를 크게 밀어냄'] },
+    '책사태': { k: '표식을 던져 그 위로 책 낙하', d: '책 1권 15 × 5권 (최대 75)', r: '표식 포물선 → 떨어진 곳 위에서 0.3초 간격', w: '표식만 약하게 (0.5배)', fx: ['책은 좌우로 조금씩 흩어져 떨어짐', '지형을 위에서부터 부숨'] },
+    '플러그 꽂기': { k: '근접 찌르기 (직선)', d: '25', r: '앞으로 110', w: '없음', fx: ['찌른 자리 바닥에 전기 장판 (2턴, 밟으면 피해)'] },
+    '스파크 돌진': { k: '조준 방향으로 몸통 돌진', d: '45', r: '50 + 힘만큼 최대 210', w: '없음', fx: ['맞으면 감전: 상대 다음 턴 게이지 -30', '벽에 부딪히면 주변 폭발 20', '지나간 길에 전기 장판 1턴'] },
+    '밀치기': { k: '근접 밀기 (직선)', d: '35', r: '앞으로 110', w: '없음', fx: ['아주 크게 밀어냄 (낭떠러지로!)'] },
+    '싹싹 지우기': { k: '지형을 지우며 돌진', d: '45', r: '50 + 힘만큼 최대 250', w: '없음', fx: ['가는 길 지형을 지움 (금속에서 멈춤)', '맞은 상대를 밀어냄'] },
+    '휘두르기': { k: '근접 부채꼴 휘두르기', d: '35', r: '반지름 110, 앞쪽 넓게', w: '없음', fx: ['조금 밀어냄'], tip: '머리 위·대각선 상대도 맞아요' },
+    '눈금 찌르기': { k: '긴 근접 찌르기 (직선)', d: '55', r: '앞으로 150 (몸 3칸쯤)', w: '없음', fx: ['밀어냄'] },
+    '집어 던지기': { k: '근접 잡기 (직선)', d: '30', r: '앞으로 110', w: '없음', fx: ['상대를 집어 앞쪽 위로 내던짐'] },
+    '꽉 물기': { k: '아주 가까운 근접 물기', d: '25', r: '앞으로 72', w: '없음', fx: ['물린 상대 2턴 동안 게이지 -30'] },
+    '물어뜯기': { k: '근접 물기 (직선)', d: '40', r: '앞으로 110', w: '없음', fx: ['조금 밀어냄', '금속 상대에게 +20%'] },
+    '반격 태세': { k: '자세 잡기 (나에게)', d: '반격 50', r: '내 둘레 170', w: '없음', fx: ['다음 상대 턴에 둘레 안에서 나를 친 상대에게 50 되돌려 줌'], tip: '상대가 다가올 때 쓰세요' },
+    '쾅 찍기': { k: '근접 내려찍기 (직선)', d: '35', r: '앞으로 95', w: '없음', fx: ['맞은 상대 다음 턴 점프 불가', '같은 상대를 2턴 연속 맞히면 +20%'] },
+    '결재 도장': { k: '표식을 던져 큰 도장 낙하', d: '45 (폭발 반지름 75)', r: '표식 포물선', w: '보통', fx: ['떨어진 곳 위쪽 지형을 평평하게 깎음', '2턴 연속 명중 +20%'] },
+    '원 그리기': { k: '360° 회전 베기', d: '30', r: '내 둘레 105', w: '없음', fx: ['둘레 전체를 한 번에 벰, 밀어냄'] },
+    '원형 오려내기': { k: '표식을 던져 원 그리기', d: '20 (원 안에 있으면)', r: '표식 포물선 · 반지름 90 원', w: '보통', fx: ['상대 턴이 끝나면 원 안 지형이 통째로 떨어져 나감'], tip: '상대 발밑에 그려 떨어뜨리세요' },
+    '펜촉 내려찍기': { k: '높이 뛰어올라 내려찍기', d: '25~50 (높이 떨어질수록 셈)', r: '포물선으로 내가 날아감', w: '없음', fx: ['상대에게 닿으면 밀어내고 튕겨 오름'] },
+    '3색 볼펜': { k: '세 갈래 근접 (빨강·파랑·검정)', d: '빨강 35 · 파랑 20 · 검정 15', r: '앞으로 세 방향', w: '없음', fx: ['파랑: 크게 밀어냄', '검정: 지형 파괴'] },
+    '우산 찌르기': { k: '근접 찌르기 (직선)', d: '35', r: '앞으로 115', w: '없음', fx: ['크게 밀어냄'] },
+    '우산 펴기': { k: '우산 펼치기 (나에게)', d: '-', r: '나', w: '-', fx: ['위·앞에서 오는 탄 피해 -70%', '떨어질 때 천천히 활공'] },
+    '분말 분사': { k: '앞 원뿔 분사', d: '25', r: '앞 원뿔 135', w: '없음', fx: ['밀어냄', '맞은 곳에 연기 1턴: 그 안에서는 조준선이 안 보임'] },
+    '제트 분사': { k: '반동으로 날아가 부딪힘', d: '40', r: '50 + 힘만큼 최대 310', w: '없음', fx: ['상대를 크게 밀어냄', '벽에 부딪히면 주변 폭발 15'] },
+    '드릴 돌진': { k: '지형을 파며 돌진', d: '40', r: '50 + 힘만큼 최대 190', w: '없음', fx: ['가는 길 지형을 뚫음 (금속에서 멈춤)', '나무 상대 +20%'] },
+    '땅굴': { k: '땅속으로 이동 후 솟구침', d: '45 (솟는 곳 반지름 55)', r: '앞으로 60~300', w: '없음', fx: ['솟아난 곳 상대를 위로 띄움', '나는 그 자리로 이동'] },
+    '줄 휘두르기': { k: '근접 부채꼴 휘두르기', d: '30', r: '반지름 120, 앞쪽 넓게', w: '없음', fx: ['맞은 상대를 위로 띄움'] },
+    '출입 게이트': { k: '문 2개 설치 (내 자리 + 떨어진 곳)', d: '-', r: '표식 포물선', w: '보통', fx: ['3턴 동안 두 문 사이를 순간이동', '탄도 문을 통과함', '내 게이트는 게이지 없이 통과'] },
+    /* ---- 원거리 ---- */
+    '칼날 던지기': { k: '포물선 탄', d: '35 (폭발 반지름 25)', r: '포물선, 빠름', w: '약함 (0.5배)', fx: ['종이 상대에게 +20%'] },
+    '회전 부메랑': { k: '갔다가 돌아오는 부메랑', d: '45 (튕길 때마다 다시 맞힐 수 있음)', r: '직선에 가깝게 갔다 돌아옴', w: '약함 (0.3배)', fx: ['지형에 2번까지 튕김', '튕긴 뒤에는 지형을 파며 날아감'] },
+    '심 저격': { k: '거의 직선 저격', d: '가까이 20 · 450 넘게 멀리 32', r: '아주 멀리, 조준선 2배', w: '거의 없음 (0.2배)', fx: ['맞으면 1턴 이동 불가, 풀린 뒤 1턴 면역'] },
+    '3점사': { k: '같은 직선으로 3발 연사', d: '한 발 15 · 멀리 22 (3발 최대 66)', r: '아주 멀리, 조준선 2배', w: '거의 없음 (0.2배)', fx: ['첫 명중만 이동 불가'] },
+    '키캡 연사': { k: '키캡 5발 흩뿌리기', d: '한 발 8 × 5발 (콤보 성공 7발)', r: '포물선', w: '보통', fx: ['쏘기 전 1.5초 키 콤보 3개 성공하면 +2발'] },
+    'Ctrl+Z': { k: '되감기 (나에게)', d: '-', r: '지난 턴 자리로', w: '-', fx: ['지난 턴 위치로 돌아감', '받은 피해 절반 회복 (최대 30)'] },
+    '펀치': { k: '포물선 탄', d: '25', r: '포물선', w: '보통', fx: ['나란히 구멍 2개를 뚫음', '부순 지형 조각을 모음 (최대 5)'] },
+    '종이눈 폭풍': { k: '모은 조각 수만큼 부채꼴 발사', d: '한 발 12 × 조각 수 (최대 5발 60)', r: '포물선', w: '보통', fx: ['조각이 0이면 못 씀', '쓰면 조각을 모두 씀'] },
+    '연필 화살': { k: '포물선 화살', d: '15~40 (멀리 날아갈수록 셈)', r: '포물선', w: '조금 (0.7배)', fx: ['쏠수록 심이 닳아 사거리 줄어듦, 1턴 쉬면 회복'] },
+    '심 쪼개기': { k: '날아가다 세 갈래로 갈라짐', d: '한 갈래 18 × 3 (최대 54)', r: '포물선', w: '조금 (0.6배)', fx: ['가까이서는 갈라지기 전에 맞음'] },
+    '튕기기': { k: '벽에 한 번 튕기는 탄', d: '30', r: '포물선', w: '약함 (0.5배)', fx: ['지형에 1번 튕긴 뒤 터짐'] },
+    '탄성 볼': { k: '세 번 튕기는 공', d: '25 + 튕길 때 상대에 닿으면 25', r: '포물선', w: '약함 (0.5배)', fx: ['지형에 3번 튕김'] },
+    '잉크 포탄': { k: '포물선 포탄', d: '40 (폭발 반지름 36)', r: '포물선, 느림', w: '조금 (0.8배)', fx: ['떨어진 곳에 잉크 얼룩 2턴: 밟으면 느려짐'] },
+    '용지 폭격': { k: '표식을 던져 위에서 종이 낙하', d: '한 장 20 × 5장 (최대 100)', r: '표식 포물선, 떨어진 곳 둘레', w: '종이는 약함 (0.3배)', fx: ['종이 5장이 좌우로 넓게 떨어짐'] },
+    '명함 수리검': { k: '세 갈래 수리검', d: '한 개 12 × 3 (최대 36)', r: '포물선', w: '아주 강함 (2배, 휘어짐)', fx: ['바람 방향으로 쏘면 +20% (순풍)'] },
+    '명함 폭풍': { k: '네 갈래 명함 폭풍', d: '바람이 셀수록 셈 (합계 10 + 바람×8, 최대 50)', r: '포물선', w: '아주 강함 (2배)', fx: ['바람 방향으로 쏘면 +20%'], tip: '바람이 강할 때 쓰세요' },
+    '지구본 굴리기': { k: '땅에 닿으면 굴러가다 폭발', d: '35 (폭발 반지름 40)', r: '포물선 → 지형 따라 구름', w: '약함 (0.5배)', fx: ['벽·상대·일정 거리에서 터짐'] },
+    '자전 반전': { k: '세상 바꾸기 (나에게)', d: '-', r: '맵 전체', w: '-', fx: ['상대 다음 턴 중력 1.5배 (탄이 빨리 떨어짐)', '다음 바람 방향을 뒤집음'] },
+    '파일 원반': { k: '거의 직선 원반', d: '25', r: '멀리, 조준선 길게', w: '약함 (0.3배)', fx: ['얇은 지형 한 겹은 뚫고 지나감'] },
+    '반사막': { k: '반사막 세우기 (내 앞)', d: '-', r: '내 앞', w: '-', fx: ['2턴 동안 상대 탄을 되돌려 보냄'] },
+    '열 빔': { k: '직선 빔', d: '15 + 화상', r: '아주 멀리 (지형에서 멈춤)', w: '없음', fx: ['화상 2턴: 턴마다 10'] },
+    '스포트라이트': { k: '표식을 던져 넓게 비춤', d: '10 + 화상', r: '표식 포물선 · 반지름 110', w: '보통', fx: ['화상 3턴: 턴마다 10', '어두운 맵을 밝힘'] },
+    '벨소리': { k: '지형을 뚫는 둥근 파동', d: '25', r: '앞으로 퍼짐 (지형 통과)', w: '없음', fx: ['아주 크게 밀어냄'] },
+    '착신 전환': { k: '지형을 뚫는 파동', d: '30', r: '앞으로 퍼짐 (지형 통과)', w: '없음', fx: ['상대 다음 턴 좌우 이동·조준이 거꾸로'] },
+    '자석탄': { k: '휘는 자석 탄', d: '30', r: '포물선', w: '약함 (0.5배)', fx: ['금속 상대 쪽으로 휘어 감', '금속 상대는 내 쪽으로 끌려옴'] },
+    '자기장': { k: '자기장 펼치기 (나에게)', d: '가까운 상대 30', r: '내 둘레 150 · 공격 300', w: '-', fx: ['2턴 동안 금속 탄이 빗나감', '300 안 상대에게 30 + 금속이면 끌어옴'] },
+    '렌즈 탄': { k: '포물선 탄', d: '25 (폭발 반지름 50, 넓음)', r: '포물선', w: '조금 (0.8배)', fx: ['멈춰 있던 상대에게 +15%'] },
+    '거대화': { k: '상대 키우기', d: '-', r: '상대 (어디든)', w: '-', fx: ['상대 몸 1.5배: 맞히기 쉬워지고 느려짐 (다음 상대 턴까지)'] },
+    /* ---- 특수 ---- */
+    '풀 덩어리': { k: '포물선 탄', d: '15', r: '포물선', w: '보통', fx: ['떨어진 곳에 늪 2턴: 밟으면 느려짐 (나도 느려짐)'] },
+    '대형 풀 폭탄': { k: '큰 포물선 폭탄', d: '20 (폭발 반지름 60)', r: '포물선', w: '보통', fx: ['맞은 상대 1턴 점프 불가', '넓은 늪 2턴'] },
+    '레이저 클릭': { k: '직선 레이저', d: '15', r: '아주 멀리 (지형에서 멈춤)', w: '없음 (바람 무시)', fx: ['맞은 곳 작게 폭발'] },
+    '드래그 앤 드롭': { k: '상대를 집어 옮기기', d: '떨어지는 높이만큼', r: '상대가 500 원 안에 있어야 함 · 최대 288 옮김', w: '없음', fx: ['상대를 들어 원하는 곳 위에서 떨어뜨림'], tip: '구멍·물 위로 옮기면 좋아요' },
+    '케이블 갈고리': { k: '지형에 갈고리 걸고 날아가기', d: '-', r: '384까지', w: '없음', fx: ['지형에 닿아야 쓸 수 있음', '공격으로 치지 않음'] },
+    '제본 고리': { k: '포물선 탄', d: '15', r: '포물선', w: '보통', fx: ['떨어진 곳에 발판(폭 96)을 만듦'] },
+    '하드커버 감옥': { k: '상대를 벽으로 가두기', d: '-', r: '상대 (어디든)', w: '-', fx: ['상대 둘레에 벽 3면, 2턴 뒤 사라짐', '탄·폭발에 크게 뚫림'] },
+    '메모 던지기': { k: '포물선 탄', d: '20', r: '포물선', w: '강함 (1.3배)', fx: [] },
+    '메모 벽': { k: '표식을 던져 벽 쌓기', d: '-', r: '표식 포물선', w: '보통', fx: ['떨어진 곳에 메모 3칸 벽'], tip: '포스트잇은 벽을 타고 오를 수 있어요' },
+    '테이프 발사': { k: '포물선 탄', d: '25', r: '포물선', w: '조금 (0.7배)', fx: ['맞은 상대 1턴 이동 불가 (붙음)'] },
+    '수리': { k: '고치기 (나에게)', d: '-', r: '내 발밑 폭 180', w: '-', fx: ['발밑 지형 복구', '체력 +20'] },
+    '끌어당기기': { k: '붙은 상대 끌어오기', d: '-', r: '붙은 상대', w: '-', fx: ['테이프에 붙은 상대만 끌어옴'] },
+    '숫자 탄': { k: '포물선 탄', d: '10~50 (머리 위에 미리 보임)', r: '포물선, 궤적 끝까지 보임', w: '보통', fx: ['숫자가 클수록 폭발도 큼', '쏠 때마다 다음 숫자를 새로 뽑음'] },
+    '= 계산': { k: '강화 (나에게)', d: '-', r: '나', w: '-', fx: ['다음 명중 피해 2배'] },
+    '돌풍': { k: '앞 원뿔 바람', d: '15', r: '앞 원뿔 170', w: '없음', fx: ['아주 크게 밀어냄', '날아오는 탄을 꺾음'] },
+    '태풍 모드': { k: '바람 고정 (조준 방향·힘)', d: '-', r: '맵 전체', w: '-', fx: ['2턴 동안 바람을 조준한 방향·세기(1~5)로 고정'], tip: '내 탄은 바람을 안 받아요' },
+    '압정 뿌리기': { k: '포물선 탄 + 압정 3개', d: '15', r: '포물선', w: '보통', fx: ['떨어진 곳에 압정 3개 (3턴): 밟으면 게이지 -20'] },
+    '숨은 압정': { k: '표식을 던져 지뢰 설치', d: '밟으면 45', r: '표식 포물선', w: '보통', fx: ['상대에게 흐리게만 보이는 함정 (4턴)'] },
+    '째깍 폭탄': { k: '바닥에 붙는 시한폭탄', d: '45', r: '포물선', w: '보통', fx: ['상대 턴이 끝날 때 터짐'], tip: '상대가 피할 곳에 미리 두세요' },
+    '알람': { k: '포물선 탄', d: '20', r: '포물선', w: '보통', fx: ['상대 다음 턴 시간 30초 → 15초'] },
+    '화이트 뿌리기': { k: '포물선 탄', d: '15', r: '포물선', w: '보통', fx: ['상대 다음 턴 각도·힘 화살표가 가려짐'] },
+    '덧칠': { k: '표식을 던져 흰 지형 칠하기', d: '25', r: '표식 포물선 · 반지름 70', w: '보통', fx: ['구멍을 흰 지형으로 메움', '그 안 상대는 갇힘, 1턴 뒤 단단해짐'] },
+    '스캔 빛': { k: '지형을 통과하는 빔', d: '15', r: '700까지 (지형 통과)', w: '없음', fx: ['맞힌 상대의 필살기를 기억함', '스캔한 상대 다음 조준선이 보임'] },
+    '붙여넣기': { k: '스캔한 상대 필살기 쓰기', d: '복사한 기술 그대로', r: '복사한 기술 그대로', w: '복사한 기술 그대로', fx: ['먼저 스캔 빛으로 상대를 맞혀야 함', '마지막으로 스캔한 필살기를 씀'] },
+    '소독 분사': { k: '앞 원뿔 분사', d: '20', r: '앞 원뿔 150', w: '없음', fx: ['조금 밀어냄', '닿은 늪·얼룩·장판·압정을 지움'] },
+    '완전 소독': { k: '정화 (나에게)', d: '-', r: '나', w: '-', fx: ['나쁜 상태 모두 해제', '2턴 면역', '체력 +15'] },
+    '가시 산탄': { k: '세 갈래 산탄', d: '한 개 12 × 3 (최대 36)', r: '포물선', w: '약함 (0.5배)', fx: ['맞은 상대 1턴 받는 피해 +10%'] },
+    '광합성': { k: '회복 (나에게)', d: '-', r: '나', w: '-', fx: ['3턴 동안 턴마다 체력 +15', '그동안 이동 불가'] },
+    '줌 샷': { k: '거의 직선 탄', d: '25', r: '아주 멀리, 조준선 길게', w: '약함 (0.3배)', fx: [] },
+    '감시 모드': { k: '포탑 설치', d: '포탑 사격 15', r: '표식 포물선 (짧게)', w: '보통', fx: ['체력 30 포탑, 3턴', '상대가 움직이면 자동 사격'] },
+    '뽁뽁 폭탄': { k: '포물선 폭탄 + 작은 연쇄', d: '20 + 작은 폭발 5 × 4', r: '포물선', w: '보통', fx: ['터질 때 둘레에 작은 폭발 4개'] },
+    '에어캡 갑옷': { k: '보호막 (나에게)', d: '-', r: '나', w: '-', fx: ['다음 피해 3번을 각각 -10'] },
+    '라벨 발사': { k: '직선에 가까운 탄', d: '20', r: '멀리', w: '약함 (0.4배)', fx: ['3턴 동안 받는 피해 +15%'] },
+    '반품 라벨': { k: '직선에 가까운 탄', d: '25', r: '멀리', w: '약함 (0.4배)', fx: ['맞은 상대를 처음 시작 자리로 되돌림'] },
+  };
+  /** 무기 이름으로 책 항목 찾기 (없으면 빈 항목) */
+  static entry(name) { return SkillGuide.#BOOK[name] ?? SkillGuide.#NONE; }
+  static has(name) { return name in SkillGuide.#BOOK; }
+  static #SLOTS = { basic: ['기본기', '스킬1'], special: ['필살기', '스킬2'], utility: ['보조 도구', '스킬3'] };
+  /** 캐릭터 c의 slot 스킬을 설명 카드로 */
+  static card(c, slot) {
+    const w = slot === 'basic' ? c.basicWeapon : slot === 'special' ? c.specialWeapon : c.utilityWeapon;
+    if (!w) return null;
+    const e = w.describe(c), [slotLabel, tag] = SkillGuide.#SLOTS[slot] ?? SkillGuide.#SLOTS.basic, gauge = Math.round(c.gauge);
+    const times = w.cost > 0 ? Math.floor(gauge / w.cost) : 0;
+    const roster = typeof ROSTER !== 'undefined' ? ROSTER.find(r => r.cls === c.constructor) : null;
+    const melee = roster?.role === 'melee';
+    return new SkillCard({
+      number: tag, slotLabel, name: w.name, cost: w.cost, owner: c.displayName,
+      rows: [['방식', e.k], ['피해', e.d], ['사거리', e.r], ['바람', e.w]].filter(([, v]) => v && v !== '-'),
+      fx: e.fx, tip: e.tip,
+      gaugeLine: `게이지 ${w.cost} · 지금 ${gauge} → ${times ? `${times}번 쓸 수 있어요` : '모자라요'}`,
+      rule: slot === 'special' ? '필살기: 기본기 2배 게이지. 쓰고 남으면 또 쓸 수 있어요 (걷기도 같은 게이지)'
+        : slot === 'utility' ? '보조 도구: 공격으로 치지 않고 게이지만 조금 써요'
+        : '기본기: 게이지가 남으면 한 턴에 여러 번 쓸 수 있어요 (걷기도 같은 게이지)',
+      ability: [roster?.ability?.replace(/ · 근접 공통 돌격\(.*\)$/, ''), melee ? SkillGuide.MELEE_NOTE : ''].filter(Boolean).join('\n'),
+    });
+  }
 }
 
 /* ---------- 턴 관리 ---------- */
@@ -7177,6 +7381,99 @@ class HoldButton {
   }
 }
 
+/** 짧게 누르기 = onTap, 꾹 누르고 있기 = onHold (2026-12-08: 스킬 버튼 길게 눌러 설명 보기)
+ *  손가락이 조금(SLOP) 넘게 움직이면 취소. 키보드(Enter·Space)로 누르면 짧게 누르기.
+ *  누르는 동안 버튼에 .holding을 붙여 CSS가 안쪽 막대만 채움 (버튼 크기·위치는 그대로라 떨리지 않음) */
+class LongPress {
+  static MS = 450; static SLOP = 12;
+  #t = 0; #start = null; #held = false;
+  constructor(el, { onTap, onHold, ms = LongPress.MS }) {
+    const cancel = () => { clearTimeout(this.#t); this.#start = null; el.classList.remove('holding'); };
+    el.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault();                                   // 글자 고르기·확대 막기
+      this.#held = false; this.#start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      try { el.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
+      el.classList.add('holding');
+      clearTimeout(this.#t);
+      this.#t = setTimeout(() => { this.#held = true; el.classList.remove('holding'); try { navigator.vibrate?.(12); } catch { /* 무시 */ } onHold(); }, ms);
+    });
+    el.addEventListener('pointermove', e => {
+      const s = this.#start;
+      if (s && e.pointerId === s.id && Math.hypot(e.clientX - s.x, e.clientY - s.y) > LongPress.SLOP) cancel();
+    });
+    el.addEventListener('pointerup', e => {
+      const s = this.#start;
+      if (!s || e.pointerId !== s.id) return;
+      const tap = !this.#held; cancel();
+      if (tap) onTap();
+    });
+    el.addEventListener('pointercancel', cancel);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('click', e => { if (e.detail === 0) onTap(); });   // 키보드
+  }
+}
+
+/** 스킬 설명 창: 스킬 버튼을 꾹 누르면 뜨고, 아무 곳이나 누르면 닫힘.
+ *  위 탭으로 같은 캐릭터의 다른 스킬 설명도 볼 수 있음 (보기만 하고 고른 스킬은 바꾸지 않음).
+ *  창이 열린 동안의 첫 누름은 닫기에만 쓰고 게임에는 넘기지 않음 (조준·걷기가 잘못 시작되지 않게) */
+class SkillInfoPanel {
+  static #esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  #el; #char = null; #slot = 'basic'; #turn = -1; #key = '';
+  constructor(el) {
+    this.#el = el;
+    // 창 안: 탭 = 다른 스킬 보기, 그 밖 = 닫기 (click은 손가락으로 본문을 밀어 내리면 생기지 않음)
+    el.addEventListener('click', e => {
+      const b = e.target.closest?.('button[data-slot]');
+      if (b) { this.#slot = b.dataset.slot; this.#render(); } else this.close();
+    });
+    // 창 밖: 누르자마자 닫고 그 누름은 게임에 넘기지 않음
+    addEventListener('pointerdown', e => {
+      if (!this.isOpen || el.contains(e.target)) return;
+      this.close();
+      e.stopPropagation(); e.preventDefault();
+    }, true);
+    addEventListener('keydown', e => { if (this.isOpen && e.key === 'Escape') { this.close(); e.stopPropagation(); } }, true);
+  }
+  get isOpen() { return !this.#el.classList.contains('hidden'); }
+  /** 지금 차례 캐릭터의 slot 스킬 설명 열기 */
+  open(game, slot) {
+    if (!game?.active) return;
+    this.#char = game.active; this.#slot = slot; this.#turn = game.turns.turnNumber; this.#key = '';
+    this.#render();
+    this.#el.classList.remove('hidden');
+    this.#el.querySelector('.si-body').scrollTop = 0;
+  }
+  toggle(game, slot) { if (this.isOpen) this.close(); else this.open(game, slot); }
+  close() { this.#el.classList.add('hidden'); this.#char = null; }
+  /** 매 프레임: 차례가 바뀌거나 게임이 끝나면 닫고, 게이지가 바뀌면 "몇 번 쓸 수 있나"만 다시 씀 */
+  sync(game) {
+    if (!this.isOpen) return;
+    if (!game || game.over || game.turns.turnNumber !== this.#turn || !this.#char?.alive) { this.close(); return; }
+    if (`${this.#slot}|${Math.round(this.#char.gauge)}` !== this.#key) this.#render();
+  }
+  #slots(c) { return ['basic', 'special', ...(c.utilityWeapon ? ['utility'] : [])]; }
+  #render() {
+    const c = this.#char;
+    if (!c) return;
+    const card = SkillGuide.card(c, this.#slot) ?? SkillGuide.card(c, this.#slot = 'basic');
+    this.#key = `${this.#slot}|${Math.round(c.gauge)}`;
+    const E = SkillInfoPanel.#esc, el = this.#el;
+    el.className = `s-${this.#slot}`;
+    el.querySelector('.si-tabs').innerHTML = this.#slots(c).map((s, i) => {
+      const w = s === 'basic' ? c.basicWeapon : s === 'special' ? c.specialWeapon : c.utilityWeapon;
+      return `<button data-slot="${s}" class="${s === this.#slot ? 'on' : ''}"><i>스킬${i + 1}</i>${E(w.name)}</button>`;
+    }).join('');
+    el.querySelector('.si-head').innerHTML = `<span class="n">${E(card.slotLabel)}</span><b>${E(card.name)}</b><em>${E(c.displayName)}</em>`;
+    el.querySelector('.si-rows').innerHTML = card.rows.map(([k, v]) => `<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join('')
+      + `<dt>게이지</dt><dd class="gl">${E(card.gaugeLine)}</dd>`;
+    el.querySelector('.si-fx').innerHTML = card.fx.map(f => `<li>${E(f)}</li>`).join('') || '<li class="none">특별한 효과 없음</li>';
+    el.querySelector('.si-tip').textContent = card.tip ? `💡 ${card.tip}` : '';
+    el.querySelector('.si-rule').textContent = card.rule;
+    el.querySelector('.si-ab').innerHTML = card.ability ? `<b>캐릭터 능력</b> ${E(card.ability).replace(/\n/g, '<br>')}` : '';
+  }
+}
+
 class HandoffScreen {
   #el; #shownFor = -1;
   constructor(el, onConfirm) {
@@ -7224,6 +7521,7 @@ class KeyboardInput extends InputSource {
       if (g.combo) { const k = KeyboardInput.COMBO[e.key]; if (k) { g.comboKey(k); e.preventDefault(); } return; }
       if (g.aim?.locked && g.isMyTurn && KeyboardInput.AIM[e.key]) { KeyboardInput.AIM[e.key](g.aim); e.preventDefault(); return; }
       if (e.key === 'e' || e.key === 'E') g.interact();
+      if ((e.key === 'i' || e.key === 'I') && !e.repeat) app.skillInfo.toggle(g, g.weaponSlot);
       if (KeyboardInput.MOVE[e.key]) { input[KeyboardInput.MOVE[e.key]] = true; e.preventDefault(); }
       if (KeyboardInput.JUMP.includes(e.key) && !e.repeat) { input.jump = true; e.preventDefault(); }
       if ((e.key === 's' || e.key === 'S') && g.active) input.face = -g.active.facing;
@@ -7251,7 +7549,7 @@ class PadInput extends InputSource {
     const app = this.app, g = () => app.game;
     this.#hold('left', 'left'); this.#hold('right', 'right');
     $('jump').addEventListener('pointerdown', e => { e.preventDefault(); app.input.jump = true; });
-    this.#tap('skillChip', () => g()?.cycleSkill());
+    new LongPress($('skillChip'), { onTap: () => g()?.cycleSkill(), onHold: () => app.skillInfo.open(g(), g()?.weaponSlot) });
     this.#tap('wAct', () => g()?.interact());
     this.#tap('fire', () => { const gm = g(); if (!gm) return; gm.aim?.locked ? gm.fireAim() : gm.recallAim(); });
     this.#tap('cancelAim', () => g()?.isMyTurn && g().cancelAim());
@@ -7448,7 +7746,7 @@ class CoachHint {
  *  매번 JS를 기다려 일부 폰에서 버벅이고 떨림 (2026-12-08). 오버레이는 CSS(touch-action·overscroll)로 처리 */
 class TouchGuard {
   static install() {
-    $('app').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    $('app').addEventListener('touchmove', e => { if (!e.target.closest?.('#skillInfo .si-body')) e.preventDefault(); }, { passive: false });
     ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
   }
 }
@@ -7529,7 +7827,7 @@ class App {
   #fitter; #bleed; #menu; #lastTurn = -1; #lastSlot = ''; #portrait = matchMedia('(orientation: portrait)');
   input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
   #dom = new DomWriter();
-  game = null; messages = new HudMessages(); coach = new CoachHint(); portraitOk = false; viewScale = 1;
+  game = null; messages = new HudMessages(); coach = new CoachHint(); skillInfo = new SkillInfoPanel($('skillInfo')); portraitOk = false; viewScale = 1;
   constructor() {
     this.#fitter = new ViewportFitter($('stage'), $('wrap'));
     this.#fitter.onFit(() => { this.viewScale = $('wrap').getBoundingClientRect().width / W || 1; });
@@ -7626,6 +7924,7 @@ class App {
     this.#handoff.sync(game);
     const d = this.#dom;
     d.cls($('rotate'), 'hidden', !game || !this.#portrait.matches || this.portraitOk);
+    this.skillInfo.sync(game);
     if (!game) return;
     game.characters.forEach((c, i) => {
       this.#panels[i].update(c);
@@ -7655,7 +7954,7 @@ class App {
     const w = game.currentWeapon, n = game.skillNumber, chip = $('skillChip');
     d.text($('chipN'), `스킬${n}`); d.text($('chipName'), w.name); d.text($('chipCost'), `게이지 ${w.cost}`);
     d.cls(chip, 's2', n === 2); d.cls(chip, 's3', n === 3);
-    d.cls(chip, 'no', a.gauge < w.cost); d.prop(chip, 'disabled', !act);
+    d.cls(chip, 'no', a.gauge < w.cost); d.cls(chip, 'off', !act);   // disabled로 막으면 길게 눌러 설명 보기도 막혀서 흐리게만
     const slot = `${t.turnNumber}|${game.weaponSlot}`;
     if (slot !== this.#lastSlot) { if (this.#lastSlot.startsWith(`${t.turnNumber}|`) && a.gauge < w.cost) this.messages.toast(`${w.name} · 게이지 ${w.cost} 필요`); this.#lastSlot = slot; }
     // 발사·취소·턴 종료
