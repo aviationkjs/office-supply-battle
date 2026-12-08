@@ -443,6 +443,22 @@
 }
 #rotate { z-index: 30; } #gmenu, #ghelp { z-index: 25; }
 
+/* ---- 위쪽 HUD 떨림 고침 (2026-12-08) ----
+   1) 위 가운데 알약은 글자 길이(판 수·이름·서든데스·바람)에 따라 폭이 바뀌며 좌우로 움찔했음 → 폭 고정, 글자는 말줄임
+   2) 움직이는 3D 게임판 위의 반투명 흐림(backdrop-filter)은 매 프레임 다시 흐려야 해서 일부 폰 GPU에서 깜빡임 → 끄고 진한 반투명 바탕
+   3) 좁은 세로 화면에서 P1·P2 카드가 서로 겹쳤음 → 남는 폭을 반씩 나눠 씀 */
+#hud #center { width: min(clamp(170px, 24vw, 260px), calc(100vw - 2 * clamp(150px, 21vw, 240px) - 90px)); max-width: none; }
+#center .ctx { flex: 1; }
+#hud #center, #hud .pbox, #hud button { backdrop-filter: none; -webkit-backdrop-filter: none; }
+#hud #center, #hud .pbox { background: #1d2030e6; }
+#hud button { background-color: #1d2030e6; }
+#hud #center, #hud .pbox, #hud #actPad { contain: layout paint; }
+@media (orientation: portrait) {
+  #hud #center { width: min(300px, calc(100vw - 16px)); }
+  #hud .pbox { width: calc((100vw - var(--l) - var(--r) - 52px - 8px) / 2); max-width: 240px; }
+}
+#hud .pbox .row b { min-width: 0; flex: 1 1 auto; }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1b1d2a">
@@ -7059,6 +7075,19 @@ const STORE = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장소 없음 */ } },
 };
 
+/** 화면 글자·클래스를 "값이 바뀔 때만" 고침 (2026-12-08)
+ *  매 프레임 textContent를 다시 넣으면 같은 글자라도 글자 칸을 새로 만들어 배치·그리기를 다시 하므로,
+ *  위 가운데 알약(타이머·차례 글자)이 일부 폰에서 떨려 보였음 */
+class DomWriter {
+  #last = new WeakMap();
+  #memo(el) { let m = this.#last.get(el); if (!m) this.#last.set(el, m = {}); return m; }
+  text(el, v) { v = String(v); const m = this.#memo(el); if (m.text !== v) { m.text = v; el.textContent = v; } }
+  cls(el, name, on) { on = !!on; const m = this.#memo(el), k = 'c:' + name; if (m[k] !== on) { m[k] = on; el.classList.toggle(name, on); } }
+  className(el, v) { const m = this.#memo(el); if (m.cn !== v) { m.cn = v; el.className = v; } }
+  style(el, prop, v) { const m = this.#memo(el), k = 's:' + prop; if (m[k] !== v) { m[k] = v; el.style.setProperty(prop, v); } }
+  prop(el, name, v) { if (el[name] !== v) el[name] = v; }
+}
+
 /** 게임판(2:1)을 화면 전체에 꽉 맞춤 (전체화면 개편: 세로 화면도 같은 규칙) */
 class ViewportFitter {
   #stage; #wrap; #ro; #listeners = new Set();
@@ -7499,6 +7528,7 @@ class App {
   #canvas = $('cv'); #panels = [new PlayerPanel($('p0box'), 0), new PlayerPanel($('p1box'), 1)]; #handoff; #wake = new WakeLock(); #flow; #net = null;
   #fitter; #bleed; #menu; #lastTurn = -1; #lastSlot = ''; #portrait = matchMedia('(orientation: portrait)');
   input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
+  #dom = new DomWriter();
   game = null; messages = new HudMessages(); coach = new CoachHint(); portraitOk = false; viewScale = 1;
   constructor() {
     this.#fitter = new ViewportFitter($('stage'), $('wrap'));
@@ -7594,20 +7624,21 @@ class App {
   #updateHud() {
     const game = this.game;
     this.#handoff.sync(game);
-    $('rotate').classList.toggle('hidden', !game || !this.#portrait.matches || this.portraitOk);
+    const d = this.#dom;
+    d.cls($('rotate'), 'hidden', !game || !this.#portrait.matches || this.portraitOk);
     if (!game) return;
     game.characters.forEach((c, i) => {
       this.#panels[i].update(c);
-      $(`p${i}box`).classList.toggle('active', i === game.turns.current);
+      d.cls($(`p${i}box`), 'active', i === game.turns.current);
     });
     const a = game.active, aim = game.aim, act = game.canAct, mine = game.isMyTurn, t = game.turns;
     const sd = game.sudden.info, color = t.current ? 'var(--p2)' : 'var(--p1)';
     const who = game.localSide === null ? `P${t.current + 1} ${a.displayName}` : mine ? '내 차례' : this.#net?.waiting ? '상대 차례 · 받는 중' : '상대 차례';
-    $('turnText').textContent = `${t.round}판 · ${who}${sd ? ' · ' + sd.name : ''}`;
-    $('turnText').style.color = sd?.color ?? color;
+    d.text($('turnText'), `${t.round}판 · ${who}${sd ? ' · ' + sd.name : ''}`);
+    d.style($('turnText'), 'color', sd?.color ?? color);
     const app = $('app');
-    app.classList.toggle('theirTurn', game.localSide !== null && !mine && !game.over);
-    app.classList.toggle('p0', t.current === 0);
+    d.cls(app, 'theirTurn', game.localSide !== null && !mine && !game.over);
+    d.cls(app, 'p0', t.current === 0);
     if (t.turnNumber !== this.#lastTurn && !game.awaitingHandoff) {
       this.#lastTurn = t.turnNumber;
       this.messages.banner(game.localSide === null ? `P${t.current + 1} ${a.displayName} 차례` : mine ? '내 차례!' : '상대 차례', color);
@@ -7616,33 +7647,33 @@ class App {
     const [ox, oy] = game.fx.offset, tf = ox || oy ? `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)` : '';
     if ($('wrap').style.transform !== tf) $('wrap').style.transform = tf;
     const left = t.timeLeft;
-    $('timer').textContent = left; $('timer').classList.toggle('low', left <= 5); $('ring').classList.toggle('low', left <= 5);
-    $('ring').style.setProperty('--p', `${clamp(left / 30, 0, 1) * 100}%`);
+    d.text($('timer'), left); d.cls($('timer'), 'low', left <= 5); d.cls($('ring'), 'low', left <= 5);
+    d.style($('ring'), '--p', `${clamp(left / 30, 0, 1) * 100}%`);
     const wl = game.wind.level;
-    $('wind').textContent = wl === 0 ? '바람 ·' : `바람 ${(wl > 0 ? '➜' : '⬅').repeat(Math.abs(wl))}`;
+    d.text($('wind'), wl === 0 ? '바람 ·' : `바람 ${(wl > 0 ? '➜' : '⬅').repeat(Math.abs(wl))}`);
     // 스킬 칩: 지금 스킬 · 비용 · 게이지 모자라면 흐리게
     const w = game.currentWeapon, n = game.skillNumber, chip = $('skillChip');
-    $('chipN').textContent = `스킬${n}`; $('chipName').textContent = w.name; $('chipCost').textContent = `게이지 ${w.cost}`;
-    chip.classList.toggle('s2', n === 2); chip.classList.toggle('s3', n === 3);
-    chip.classList.toggle('no', a.gauge < w.cost); chip.disabled = !act;
+    d.text($('chipN'), `스킬${n}`); d.text($('chipName'), w.name); d.text($('chipCost'), `게이지 ${w.cost}`);
+    d.cls(chip, 's2', n === 2); d.cls(chip, 's3', n === 3);
+    d.cls(chip, 'no', a.gauge < w.cost); d.prop(chip, 'disabled', !act);
     const slot = `${t.turnNumber}|${game.weaponSlot}`;
     if (slot !== this.#lastSlot) { if (this.#lastSlot.startsWith(`${t.turnNumber}|`) && a.gauge < w.cost) this.messages.toast(`${w.name} · 게이지 ${w.cost} 필요`); this.#lastSlot = slot; }
     // 발사·취소·턴 종료
     const locked = !!aim?.locked && mine, fire = $('fire');
-    fire.textContent = !mine ? '상대 차례' : locked ? '발사!' : '조준';
-    fire.classList.toggle('ready', locked); fire.classList.toggle('wait', !mine);
-    fire.disabled = !act || (!locked && a.gauge < w.cost);
-    $('cancelAim').classList.toggle('hidden', !(aim && mine));
-    $('endTurn').disabled = !act;
-    for (const id of ['left', 'right', 'jump']) $(id).disabled = !act;
+    d.text(fire, !mine ? '상대 차례' : locked ? '발사!' : '조준');
+    d.cls(fire, 'ready', locked); d.cls(fire, 'wait', !mine);
+    d.prop(fire, 'disabled', !act || (!locked && a.gauge < w.cost));
+    d.cls($('cancelAim'), 'hidden', !(aim && mine));
+    d.prop($('endTurn'), 'disabled', !act);
+    for (const id of ['left', 'right', 'jump']) d.prop($(id), 'disabled', !act);
     // 장치 말풍선: 캐릭터 머리 위 조금 옆
     const it = act ? game.interaction : null, wa = $('wAct');
-    wa.classList.toggle('hidden', !it);
-    if (it) { wa.textContent = `${it.label} ${it.cost}`; wa.disabled = a.gauge < it.cost; const h = game.world.hudAnchor(a); this.#place(wa, h.x, h.y - 48); }
+    d.cls(wa, 'hidden', !it);
+    if (it) { d.text(wa, `${it.label} ${it.cost}`); d.prop(wa, 'disabled', a.gauge < it.cost); const h = game.world.hudAnchor(a); this.#place(wa, h.x, h.y - 48); }
     // 손짓 힌트: 처음 몇 차례만, 내 캐릭터 옆
     const hint = $('hint'), txt = act && !aim && !game.combo ? this.coach.text : '';
-    hint.classList.toggle('hidden', !txt);
-    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; hint.className = right ? 'r' : 'l'; this.#place(hint, b.x + (right ? 46 : -46), b.y); }
+    if (!txt) d.className(hint, 'hidden');
+    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; d.className(hint, right ? 'r' : 'l'); this.#place(hint, b.x + (right ? 46 : -46), b.y); }
     if (game.over && $('over').classList.contains('hidden')) {
       const win = game.characters.findIndex(c => c.alive);
       $('overText').textContent = win < 0 ? '무승부!' : `P${win + 1} ${game.characters[win].displayName} 승리!`;
