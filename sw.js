@@ -1,6 +1,6 @@
 /* 사무용품 대전 오프라인 캐시: 처음 한 번 받으면 인터넷 없이도 실행.
    새 버전을 올릴 때는 VERSION만 바꾸면 다음 실행 때 새 파일로 교체됨 */
-const VERSION = 'omw-2026-12-07-5';
+const VERSION = 'omw-2026-12-08-1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

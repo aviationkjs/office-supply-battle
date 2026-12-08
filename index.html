@@ -209,38 +209,48 @@
   .sbox label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; font-size: 15px; }
   .sbox input { width: 22px; height: 22px; accent-color: var(--accent); }
   .sbox small { color: var(--muted); font-size: 12px; }
-  @media (min-width: 400px) { .sgrid { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 380px) { .stab { font-size: 14px; } .stab .cnt { display: none; } }
-  /* 가로 폰: 왼쪽 세로 탭 + 카드 + 오른쪽 상세 */
-  @media (orientation: landscape) and (max-height: 560px) {
-    .stop { padding: 2px 6px; } .sicon { min-height: 40px; } .sttl { font-size: 15px !important; }
-    #scrChar .sttl { visibility: hidden; }
-    .spicks { position: absolute; top: env(safe-area-inset-top, 0px); left: calc(60px + env(safe-area-inset-left, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); padding: 3px 0; background: none; }
-    .spick { min-height: 38px; } .spick img { width: 28px; height: 28px; }
-    .sbody { grid-template-columns: 92px 1fr minmax(240px, 34%); grid-template-rows: 1fr; }
-    .stabs { flex-direction: column; padding: 8px 0 8px 6px; gap: 6px; }
-    .stab { flex: 0 0 66px; flex-direction: column; gap: 0; border-radius: 12px 0 0 12px; border-bottom: 0; border-right: 4px solid transparent; font-size: 13px; }
-    .stab.on { border-right-color: var(--c); }
-    .sgridwrap { padding: 8px; }
-    .sgrid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .scard { padding: 6px; } .scard .nm { font-size: 14px; } .scard .meta { display: none; }
-    .sdetail.sheet { position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; }
-    .sdetail .hd { padding: 6px 10px; } .sdetail .hd img { width: 54px; height: 54px; } .sdetail h3 { font-size: 18px; }
-    .sdetail .bd { padding: 6px 10px; font-size: 13px; } .sdetail .ft { padding: 6px 10px; } .sdetail .sbtn { min-height: 44px; }
-    .ssheetBg, .sbottom, .sdetail.sheet::before { display: none; }
-    .smaps { padding: 8px 8px 70px; } .smgrid { grid-template-columns: repeat(3, 1fr); gap: 8px; } .smcard .hz { display: none; }
-    .smcard .thumb { aspect-ratio: 3 / 1; } .smcard .nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .smbar { padding: 6px 10px; } .smbar .sbtn { min-height: 44px; }
-  }
+  /* 가로 폰: 왼쪽 세로 탭 + 카드 + 오른쪽 상세 (배치는 LayoutWatcher가 #select에 붙이는 lay-* 클래스로 정함) */
+  #select.lay-compact .stop { padding: 2px 6px; }
+  #select.lay-compact .sicon { min-height: 40px; }
+  #select.lay-compact .sttl { font-size: 15px !important; }
+  #select.lay-compact #scrChar .sttl { visibility: hidden; }
+  #select.lay-compact .spicks { position: absolute; top: env(safe-area-inset-top, 0px); left: calc(60px + env(safe-area-inset-left, 0px)); right: calc(60px + env(safe-area-inset-right, 0px)); padding: 3px 0; background: none; }
+  #select.lay-compact .spick { min-height: 38px; }
+  #select.lay-compact .spick img { width: 28px; height: 28px; }
+  #select.lay-compact .sbody { grid-template-columns: clamp(76px, 12vw, 92px) 1fr clamp(200px, 34vw, 320px); grid-template-rows: 1fr; }
+  #select.lay-compact .stabs { flex-direction: column; padding: 8px 0 8px 6px; gap: 6px; }
+  #select.lay-compact .stab { flex: 0 0 66px; flex-direction: column; gap: 0; border-radius: 12px 0 0 12px; border-bottom: 0; border-right: 4px solid transparent; font-size: 13px; }
+  #select.lay-compact .stab.on { border-right-color: var(--c); }
+  #select.lay-compact .sgridwrap { padding: 8px; }
+  #select.lay-compact .sgrid { --cardMin: clamp(78px, 12vw, 120px); gap: 8px; }
+  #select.lay-compact .scard { padding: 6px; }
+  #select.lay-compact .scard .nm { font-size: 14px; }
+  #select.lay-compact .scard .meta { display: none; }
+  #select.lay-compact .sdetail.sheet { position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; }
+  #select.lay-compact .sdetail .hd { padding: 6px 10px; }
+  #select.lay-compact .sdetail .hd img { width: 54px; height: 54px; }
+  #select.lay-compact .sdetail h3 { font-size: 18px; }
+  #select.lay-compact .sdetail .bd { padding: 6px 10px; font-size: 13px; }
+  #select.lay-compact .sdetail .ft { padding: 6px 10px; }
+  #select.lay-compact .sdetail .sbtn { min-height: 44px; }
+  #select.lay-compact .ssheetBg, #select.lay-compact .sbottom, #select.lay-compact .sdetail.sheet::before { display: none; }
+  #select.lay-compact .smaps { padding: 8px 8px 70px; }
+  #select.lay-compact .smgrid { --mapMin: clamp(130px, 24vw, 220px); gap: 8px; }
+  #select.lay-compact .smcard .hz { display: none; }
+  #select.lay-compact .smcard .thumb { aspect-ratio: 3 / 1; }
+  #select.lay-compact .smcard .nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #select.lay-compact .smbar { padding: 6px 10px; }
+  #select.lay-compact .smbar .sbtn { min-height: 44px; }
+
   /* 넓은 화면(태블릿·PC) */
-  @media (min-width: 900px) and (min-height: 561px) {
-    .sbody { grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; }
-    .sgridwrap { grid-column: 1; grid-row: 2; padding-bottom: 16px; }
-    .sgrid { grid-template-columns: repeat(4, 1fr); }
-    .sdetail.sheet { grid-column: 2; grid-row: 1 / 3; position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--panel2); }
-    .ssheetBg, .sbottom, .sdetail.sheet::before { display: none; }
-    .smgrid { grid-template-columns: repeat(4, 1fr); }
-  }
+  #select.lay-wide .sbody { grid-template-columns: 1fr clamp(300px, 30vw, 400px); grid-template-rows: auto 1fr; }
+  #select.lay-wide .sgridwrap { grid-column: 1; grid-row: 2; padding-bottom: 16px; }
+  #select.lay-wide .sgrid { --cardMin: clamp(120px, 11vw, 160px); }
+  #select.lay-wide .sdetail.sheet { grid-column: 2; grid-row: 1 / 3; position: static; transform: none; max-height: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--panel2); }
+  #select.lay-wide .ssheetBg, #select.lay-wide .sbottom, #select.lay-wide .sdetail.sheet::before { display: none; }
+  #select.lay-wide .smgrid { --mapMin: clamp(200px, 20vw, 300px); }
+
 
   /* 온라인 대전 */
   .sbox.onl { gap: 10px; text-align: center; }
@@ -285,6 +295,31 @@
 .sempty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 30px 10px; line-height: 1.6; }
 .stags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .stags span { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--role) 70%, transparent); color: var(--ink); }
+
+/* ---- 반응형 자동 조절 + 스크롤·떨림 고침 (2026-12-08) ----
+   1) 게임 버튼용 공통 규칙(button { touch-action: none })이 카드·칩·맵 카드에도 걸려,
+      카드 위에서 끌면 스크롤이 안 됐음 → 고르는 화면·오버레이 버튼은 스크롤 허용(manipulation)
+   2) 누르면 0.97배로 줄어드는 효과가 스크롤하는 손가락 밑 카드마다 걸려 화면이 떨려 보였음 → 카드류는 크기 변화 없음
+   3) 칸 수를 화면 폭에 맞춰 자동으로 (auto-fill + clamp): 폰 2~3칸, 태블릿 4~5칸, PC 6칸 이상 */
+#select, .overlay { -webkit-tap-highlight-color: transparent; }
+#select button, .overlay button { touch-action: manipulation; }
+#select .scard:active, #select .smcard:active, #select .schip:active, #select .stab:active { transform: none; }
+#select .scard:active:not(.sel) { background: var(--panel); border-color: #ffffff22; }
+.sgrid { --cardMin: clamp(96px, 27vw, 150px); grid-template-columns: repeat(auto-fill, minmax(min(var(--cardMin), 100%), 1fr)); gap: clamp(6px, 2vw, 12px); }
+.smgrid { --mapMin: clamp(150px, 42vw, 260px); grid-template-columns: repeat(auto-fill, minmax(min(var(--mapMin), 100%), 1fr)); }
+.scard .nm { font-size: clamp(13px, 3.6vw, 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scard img { max-width: min(120px, 100%); }
+.sgridwrap, .smaps, .sdetail .bd { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.sdetail.sheet { max-height: calc(var(--sel-h, 100dvh) * 0.7); }
+#select.lay-compact .sdetail.sheet, #select.lay-wide .sdetail.sheet { max-height: none; }
+/* 아주 낮은 가로 화면(높이 ≤ 340px): 위 줄·탭을 더 줄여 카드 칸을 확보 */
+@media (max-height: 340px) {
+  #select.lay-compact .sicon { min-height: 34px; min-width: 40px; }
+  #select.lay-compact .spick { min-height: 32px; }
+  #select.lay-compact .stab { flex-basis: 54px; }
+}
+#select.lay-compact .sdetail .go { white-space: nowrap; font-size: clamp(13px, 2.4vw, 16px); padding: 0 10px; }
+#select.lay-compact .tNew, #select.lay-compact .tEasy, #select.lay-compact .tP { top: 3px; font-size: 10px; padding: 1px 5px; }
 
 /* ---- 전체화면 게임 화면 (2026-12-07) ----
    게임판(판정 1280×640)은 화면에 꽉 맞추고, 남는 가장자리는 #bleed가 맵 가장자리를 늘려 채움.
@@ -6670,12 +6705,43 @@ class PickTracker {
   reset() { this.#picks = [null, null]; this.#turn = this.#side ?? 0; }
 }
 
-/** 화면 크기: 가로 폰·넓은 화면이면 상세를 옆 패널로 */
+/** 화면 크기 → 배치 한 가지로 정함 (CSS와 JS가 같은 답을 쓰도록 #select에 lay-* 클래스를 붙임, 2026-12-08)
+ *  sheet  : 세로 폰·작은 태블릿 (카드 + 아래에서 올라오는 상세 시트)
+ *  compact: 가로 폰 (왼쪽 세로 탭 + 카드 + 오른쪽 상세)
+ *  wide   : 넓은 화면 (카드 + 오른쪽 상세)
+ *  높이는 "이 폭에서 본 가장 큰 높이"를 씀: 키보드·주소창이 잠깐 높이를 줄여도 배치가 바뀌며 깜빡이지 않게 함 */
 class LayoutWatcher {
-  static #q = matchMedia('(orientation: landscape) and (max-height: 560px), (min-width: 900px) and (min-height: 561px)');
-  static get side() { return LayoutWatcher.#q.matches; }
-  static listen(fn) { LayoutWatcher.#q.addEventListener?.('change', fn); }
+  static #mode = null; static #fns = new Set(); static #tall = new Map(); static #h = 0; static #t = 0;
+  static get mode() { if (!LayoutWatcher.#mode) LayoutWatcher.#measure(false); return LayoutWatcher.#mode; }
+  static get side() { return LayoutWatcher.mode !== 'sheet'; }
+  static listen(fn) { LayoutWatcher.#fns.add(fn); }
+  static classify(w, h) {
+    if (w >= 900 && h >= 561) return 'wide';
+    if (w > h * 1.15 && h <= 560) return 'compact';
+    return 'sheet';
+  }
+  static install() {
+    const later = () => { clearTimeout(LayoutWatcher.#t); LayoutWatcher.#t = setTimeout(() => LayoutWatcher.#measure(true), 120); };
+    addEventListener('resize', later);
+    addEventListener('orientationchange', later);
+    LayoutWatcher.#measure(false);
+  }
+  static #measure(notify) {
+    const w = Math.round(innerWidth), h = Math.round(innerHeight);
+    // 폭마다 본 가장 큰 높이를 기억 (돌리면 폭이 바뀌어 따로 기억됨). 마우스 기기는 창 높이를 직접 줄이므로 지금 높이 그대로
+    const key = Math.round(w / 16), fine = matchMedia('(pointer: fine)').matches;
+    const tall = fine ? h : Math.max(LayoutWatcher.#tall.get(key) ?? 0, h);
+    LayoutWatcher.#tall.set(key, tall); LayoutWatcher.#h = tall;
+    const m = LayoutWatcher.classify(w, LayoutWatcher.#h);
+    const el = document.getElementById('select');
+    el?.style.setProperty('--sel-h', `${LayoutWatcher.#h}px`);
+    if (m === LayoutWatcher.#mode) return;
+    LayoutWatcher.#mode = m;
+    if (el) { el.classList.remove('lay-sheet', 'lay-compact', 'lay-wide'); el.classList.add(`lay-${m}`); el.dataset.lay = m; }
+    if (notify) LayoutWatcher.#fns.forEach(fn => fn(m));
+  }
 }
+LayoutWatcher.install();
 
 const tap = () => { try { navigator.vibrate?.(10); } catch { /* 진동 없음 */ } };
 
@@ -6705,7 +6771,9 @@ class RoleFilter {
     this.#el.innerHTML = `<button class="schip ${this.#cur ? '' : 'on'}" data-all>전체</button>` +
       ROLE_FILTERS.map(f => `<button class="schip ${f === this.#cur ? 'on' : ''}" data-f="${f}" title="${ROLE_FILTER_DESC[f]}">${f}<i></i></button>`).join('');
     this.#el.querySelectorAll('.schip').forEach(b => b.onclick = () => { tap(); this.set(b.dataset.f ?? this.#cur); });
-    this.#el.querySelector('.schip.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+    // scrollIntoView는 카드 목록(세로)까지 움직여 화면이 튀므로, 칩 줄만 가로로 맞춤
+    const on = this.#el.querySelector('.schip.on'), el = this.#el;
+    if (on) { const l = on.offsetLeft - el.offsetLeft, r = l + on.offsetWidth; if (l < el.scrollLeft) el.scrollLeft = l - 8; else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 8; }
   }
 }
 
@@ -6775,8 +6843,11 @@ class DetailSheet extends DetailView {
   constructor(el, bg, ...a) {
     super(el, ...a); this.#bg = bg; bg.onclick = () => this.close();
     let y0 = null;
-    el.ontouchstart = e => { y0 = e.touches[0].clientY; };
-    el.ontouchend = e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 70) this.close(); y0 = null; };
+    el.addEventListener('touchstart', e => {
+      const bd = el.querySelector('.bd'), inBody = bd?.contains(e.target);
+      y0 = inBody && bd.scrollTop > 0 ? null : e.touches[0].clientY;   // 본문이 스크롤된 상태면 닫기 끌기로 보지 않음
+    }, { passive: true });
+    el.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) this.close(); y0 = null; }, { passive: true });
   }
   open() { this.el.classList.add('on'); this.#bg.classList.add('on'); }
   close() { this.el.classList.remove('on'); this.#bg.classList.remove('on'); }
@@ -6807,7 +6878,7 @@ class CharacterSelectScreen extends SelectScreen {
     $('srnd').onclick = () => this.#random();
     $('sopen').onclick = () => { if (this.#sel) this.#detail.show(this.#sel, this.#who()); };
     let x0 = null, y0 = 0; const gw = $('sgridwrap');
-    gw.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    gw.addEventListener('touchstart', e => { if (e.target.closest?.('.sfilters')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });  // 칩 줄을 옆으로 밀 때는 탭을 바꾸지 않음
     gw.addEventListener('touchend', e => {
       if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) this.#tabs.step(dx < 0 ? 1 : -1);
@@ -7343,11 +7414,12 @@ class CoachHint {
   get text() { return Object.entries(CoachHint.LINES).filter(([k]) => !this.#done.has(k)).map(([, v]) => v).join('<br>'); }
 }
 
-/** 확대·스크롤·길게 누르기 메뉴 막기 (게임 화면 밖 오버레이는 스크롤 허용) */
+/** 확대·스크롤·길게 누르기 메뉴 막기
+ *  막는 리스너는 게임 화면(#app)에만 붙임: 문서 전체에 passive:false로 붙이면 고르는 화면 스크롤이
+ *  매번 JS를 기다려 일부 폰에서 버벅이고 떨림 (2026-12-08). 오버레이는 CSS(touch-action·overscroll)로 처리 */
 class TouchGuard {
   static install() {
-    const inOverlay = t => t instanceof Element && t.closest('.overlay');
-    document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !inOverlay(e.target)) e.preventDefault(); }, { passive: false });
+    $('app').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
     ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
   }
 }
