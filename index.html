@@ -995,6 +995,11 @@ class Ability {
   zoneImmune(z) { return false; }
   /** 내 탄이 바람을 무시하는가 (선풍기) */
   ignoresWind() { return false; }
+  /* --- 2026-12-09 이동 개선 훅 (0이면 기본값) --- */
+  /** 걸으면서 그냥 넘는 턱 높이 */
+  stepHeight() { return 0; }
+  /** 걷기로 기어올라 넘는 낮은 벽 높이 */
+  ledgeHeight() { return 0; }
 }
 /** 근접형 공통 '돌격': 이동 게이지 절반, 상대 쪽으로 60px 넘게 다가간 턴 뒤에는 상대 턴 동안 받는 피해 -25%, 내 폭발에 내가 맞는 피해 절반 */
 class Charge extends Ability {
@@ -1003,6 +1008,7 @@ class Charge extends Ability {
   get armed() { return this.#armed; }
   moveCostFactor() { return 0.5; }
   selfDamageFactor() { return 0.5; }
+
   incomingFactor() { return this.#armed ? 0.75 : 1; }
   #dist(owner) { const o = owner.game.opponentOf(owner); return o ? Math.abs(o.x - owner.x) : 0; }
   onTurnStart(owner) { this.#armed = false; this.#startDist = this.#dist(owner); }
@@ -1011,6 +1017,14 @@ class Charge extends Ability {
     if (this.#armed) owner.game.floatText(owner.x, owner.y - 110, '돌격! 받는 피해 -25%', '#f08a3c');
   }
   label() { return this.#armed ? '돌격' : null; }
+}
+/** 근접 몸놀림 (2026-12-09): 턱 20까지 그냥 넘고, 몸 높이쯤(56)까지 낮은 벽은 걸어서 기어오름 + 스킬3 '돌격 도약'.
+    근접 14종과 원거리 공격이 없는 특수(선풍기·손소독제)가 가짐 */
+class CloseMobility extends Ability {
+  static #leap = null;
+  stepHeight() { return 20; }
+  ledgeHeight() { return 56; }
+  get utility() { return CloseMobility.#leap ??= new ChargeLeap(); }
 }
 class MoveCost extends Ability {
   #f; constructor(f) { super(); this.#f = f; }
@@ -2425,19 +2439,42 @@ class Character {
     if (f <= 0) return;
     this.vx += nx * 5 * k * f; this.vy = (-3 - 3 * k) * f; this.y -= 2;
   }
+  /** 걸으면서 그냥 넘는 턱 / 기어올라 넘는 낮은 벽 높이 (능력이 늘릴 수 있음) */
+  static STEP = 12; static LEDGE = 28;
+  #stepHeight() { return Math.max(Character.STEP, ...this.#abilities.map(a => a.stepHeight())) * this.bodyScale; }
+  #ledgeHeight() { return Math.max(Character.LEDGE, ...this.#abilities.map(a => a.ledgeHeight())) * this.bodyScale; }
   walk(dir) {
     const s = this.game;
     if (!this.canMove() || this.#pull) return false;
     if (this.#abilities.some(a => a.canClimb()) && this.#tryClimb(dir)) return true;
-    if (!this.grounded) return false;
+    if (!this.grounded && this.#cling <= 0) return false;
     this.facing = dir;
-    const nx = this.x + dir * 1.8;
+    const nx = this.x + dir * 1.8, step = this.#stepHeight();
     let dy = 0;
-    while (dy <= 8 && s.solidAt(nx, this.y - dy)) dy++;
-    if (dy > 8 || s.solidAt(nx, this.y - dy - (this.bodyHeight - 8))) return true; // 막혀서 못 가면 게이지를 쓰지 않음
+    while (dy <= step && s.solidAt(nx, this.y - dy)) dy++;
+    if (dy > step || s.solidAt(nx, this.y - dy - (this.bodyHeight - 8))) return this.#tryLedge(dir, nx); // 막혔으면 낮은 벽인지 봄
     if (!this.spendGauge((10 / 60) * this.moveCostFactor())) return false;
     this.x = nx; this.y -= dy;
+    if (dy === 0) this.#snapDown(step);
     if (s.zonesAt(this.x, this.y).some(z => z instanceof SlipZone)) this.vx = dir * 2.5;
+    return true;
+  }
+  /** 내리막: 발밑이 조금 비면 그만큼 내려가 땅에 붙어 걸음 (떨어지는 상태로 끊기지 않게) */
+  #snapDown(step) {
+    const s = this.game;
+    if (s.solidAt(this.x, this.y + 1)) return;
+    for (let k = 2; k <= step + 1; k++) if (s.solidAt(this.x, this.y + k)) { this.y += k - 1; return; }
+  }
+  /** 낮은 벽: 한 번에 못 넘는 턱이면 제자리에서 조금씩 기어올라 넘음. 못 넘는 벽이면 게이지를 쓰지 않음 */
+  #tryLedge(dir, nx) {
+    const s = this.game, top = this.#ledgeHeight(), head = this.bodyHeight - 8;
+    const free = h => !s.solidAt(nx, this.y - h) && !s.solidAt(nx, this.y - h - head / 2) && !s.solidAt(nx, this.y - h - head);
+    let h = 1;
+    while (h <= top && !free(h)) h++;
+    if (h > top) return true; // 높은 벽 (벽 부수기나 점프로)
+    if (s.solidAt(this.x, this.y - this.bodyHeight - 3)) return true; // 내 머리 위가 막힘
+    if (!this.spendGauge((10 / 60) * this.moveCostFactor())) return false;
+    this.y -= Math.min(3, h); this.vy = 0; this.fallStart = null; this.#cling = 4;
     return true;
   }
   /** 벽 타기: 앞이 막혀 있으면 위로 기어오름 */
@@ -2556,7 +2593,7 @@ class Bookshelf extends Character {
   get basicWeapon() { return Bookshelf.basic; }
   get specialWeapon() { return Bookshelf.special; }
   get baseScale() { return 1.35; } // 판정 1.5배 이내
-  createAbilities() { return [new MoveCost(1.5), new KnockbackResist(0), new Charge()]; }
+  createAbilities() { return [new MoveCost(1.5), new KnockbackResist(0), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('paper'); }
 }
 class Mouse extends Character {
@@ -2578,7 +2615,7 @@ class Charger extends Character {
   get basicWeapon() { return Charger.basic; }
   get specialWeapon() { return Charger.special; }
   get flipsWithFacing() { return true; }
-  createAbilities() { return [new ChargeOnSkip(), new Charge()]; }
+  createAbilities() { return [new ChargeOnSkip(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('electronic', 'electric'); }
 }
 class Binder extends Character {
@@ -2600,7 +2637,7 @@ class Cutter extends Character {
   get basicWeapon() { return Cutter.basic; }
   get specialWeapon() { return Cutter.special; }
   get flipsWithFacing() { return true; }
-  createAbilities() { return [new BladeWear(), new Charge()]; }
+  createAbilities() { return [new BladeWear(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('metal', 'blade'); }
 }
 class Keyboard extends Character {
@@ -2630,7 +2667,7 @@ class Eraser extends Character {
   get imageKey() { return 'eraser'; }
   get basicWeapon() { return Eraser.basic; }
   get specialWeapon() { return Eraser.special; }
-  createAbilities() { return [new MaterialResist(t => t.material === 'wood', 0.8), new Charge()]; }
+  createAbilities() { return [new MaterialResist(t => t.material === 'wood', 0.8), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('rubber', 'erase'); }
 }
 class Ruler extends Character {
@@ -2640,7 +2677,7 @@ class Ruler extends Character {
   get imageKey() { return 'ruler'; }
   get basicWeapon() { return Ruler.basic; }
   get specialWeapon() { return Ruler.special; }
-  createAbilities() { return [new RulerSight(), new Charge()]; }
+  createAbilities() { return [new RulerSight(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('plastic'); }
 }
 class DoubleClip extends Character {
@@ -2650,7 +2687,7 @@ class DoubleClip extends Character {
   get imageKey() { return 'clip'; }
   get basicWeapon() { return DoubleClip.basic; }
   get specialWeapon() { return DoubleClip.special; }
-  createAbilities() { return [new KnockbackResist(0.5), new Charge()]; }
+  createAbilities() { return [new KnockbackResist(0.5), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('metal'); }
 }
 class Remover extends Character {
@@ -2659,7 +2696,7 @@ class Remover extends Character {
   get imageKey() { return 'remover'; }
   get basicWeapon() { return Remover.basic; }
   get specialWeapon() { return Remover.special; }
-  createAbilities() { return [new CounterStance(), new Charge()]; }
+  createAbilities() { return [new CounterStance(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('metal', 'pry'); }
 }
 class Pencil extends Character {
@@ -2726,13 +2763,13 @@ class Calculator extends Character {
 
 /** 고르는 화면용 데이터. role: melee(근접) · ranged(원거리) · special(특수) */
 const ROSTER = [
-  { cls: Cutter, key: 'cutter', name: '커터칼', role: 'melee', badge: '근거리', atk: 4, desc: '찌르기 40 · 지형 절단 · 날→종이', ability: '필살기 뒤 2턴 동안 칼날이 닳아 사거리 절반 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: Bookshelf, key: 'bookshelf', name: '책장', role: 'melee', badge: '탱커', atk: 3, easy: true, desc: '체력 150 · 안 밀림 · 책사태', ability: '안 밀림 · 이동 게이지 1.5배 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: Charger, key: 'charger', name: '충전기', role: 'melee', badge: '전기', atk: 4, changed: 'special', desc: '전기 장판 · 스파크 돌진', ability: '안 쏘고 넘기면 다음 턴 게이지 130 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: Eraser, key: 'eraser', name: '지우개', role: 'melee', badge: '돌격', atk: 3, isNew: true, desc: '밀치기 35 · 지형 지우며 돌진', ability: '연필(나무) 피해 -20% · 나무에 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: Ruler, key: 'ruler', name: '자', role: 'melee', badge: '리치', atk: 4, isNew: true, desc: '부채꼴 휘두르기 35 · 150px 찌르기 55', ability: '상대까지 거리를 cm로 보여 줌 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: DoubleClip, key: 'clip', name: '더블클립', role: 'melee', badge: '잡기', atk: 3, isNew: true, desc: '집어 던지기 30 · 꽉 물기(2턴 게이지 -30)', ability: '밀림 절반 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
-  { cls: Remover, key: 'remover', name: '리무버', role: 'melee', badge: '반격', atk: 4, isNew: true, desc: '물어뜯기 40 · 반격 태세 50', ability: '금속 상대 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)' },
+  { cls: Cutter, key: 'cutter', name: '커터칼', role: 'melee', badge: '근거리', atk: 4, desc: '찌르기 40 · 지형 절단 · 날→종이', ability: '필살기 뒤 2턴 동안 칼날이 닳아 사거리 절반 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: Bookshelf, key: 'bookshelf', name: '책장', role: 'melee', badge: '탱커', atk: 3, easy: true, desc: '체력 150 · 안 밀림 · 책사태', ability: '안 밀림 · 이동 게이지 1.5배 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: Charger, key: 'charger', name: '충전기', role: 'melee', badge: '전기', atk: 4, changed: 'special', desc: '전기 장판 · 스파크 돌진', ability: '안 쏘고 넘기면 다음 턴 게이지 130 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: Eraser, key: 'eraser', name: '지우개', role: 'melee', badge: '돌격', atk: 3, isNew: true, desc: '밀치기 35 · 지형 지우며 돌진', ability: '연필(나무) 피해 -20% · 나무에 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: Ruler, key: 'ruler', name: '자', role: 'melee', badge: '리치', atk: 4, isNew: true, desc: '부채꼴 휘두르기 35 · 150px 찌르기 55', ability: '상대까지 거리를 cm로 보여 줌 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: DoubleClip, key: 'clip', name: '더블클립', role: 'melee', badge: '잡기', atk: 3, isNew: true, desc: '집어 던지기 30 · 꽉 물기(2턴 게이지 -30)', ability: '밀림 절반 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
+  { cls: Remover, key: 'remover', name: '리무버', role: 'melee', badge: '반격', atk: 4, isNew: true, desc: '물어뜯기 40 · 반격 태세 50', ability: '금속 상대 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)' },
   { cls: Scissors, key: 'scissors', name: '가위', role: 'ranged', badge: '저격', atk: 5, easy: true, desc: '칼날 35 · 부메랑 45(2번 튕김)', ability: '날→종이 +20%' },
   { cls: Stapler, key: 'stapler', name: '호치키스', role: 'ranged', badge: '저격', atk: 3, changed: 'both', desc: '거의 직선 · 멀수록 셈 · 이동 불가', ability: '조준선이 2배 길게 보임' },
   { cls: Keyboard, key: 'keyboard', name: '키보드', role: 'ranged', badge: '연사', atk: 3, desc: '키 콤보로 +2발 · Ctrl+Z', ability: '콤보 성공 시 2발 더' },
@@ -5416,7 +5453,7 @@ class BubblePerk extends Perk {
 /* ================= 무기 ================= */
 /* --- 책장 · 충전기 기본기 변경 (근접형은 몸으로 닿는 기본기) --- */
 const BookCornerStrike = () => new MeleeStrike({ name: '책 모서리 치기', R: 110, dmg: 35, knock: 1.6, color: '#e63946', width: 16 });
-const PlugJab = () => new MeleeStrike({ name: '플러그 꽂기', R: 110, dmg: 25, knock: 0.6, color: '#f4efe6', width: 9,
+const PlugJab = () => new MeleeStrike({ name: '플러그 꽂기', R: 110, dmg: 30, /* 조정(12-09): 25 → 30 */ knock: 0.6, color: '#f4efe6', width: 9,
   onSwing: (g, o, t) => { const x = clamp(t.x, 20, W - 20), gy = g.terrain.groundBelow(x, t.y - 20); if (gy < H) g.addZone(new ElectricZone(x, gy, 55 * (g.map.electricSpread ?? 1), 2, o)); } });
 
 /* --- 도장 --- */
@@ -5434,7 +5471,7 @@ const SealDrop = new LobWeapon({ name: '결재 도장', onLand: (g, o, x, y) => 
 } });
 
 /* --- 컴퍼스 --- */
-const CircleSlash = new SweepStrike({ name: '원 그리기', R: 105, half: Math.PI, dmg: 30, knock: 1, color: '#b9c3cf' });
+const CircleSlash = new SweepStrike({ name: '원 그리기', R: 115, half: Math.PI, dmg: 35, /* 조정(12-09): 105·30 → 115·35 */ knock: 1, color: '#b9c3cf' });
 const CircleCut = new LobWeapon({ name: '원형 오려내기', onLand: (g, o, x, y) => { g.hazards.push(new CircleMark(x, y, 90, o)); g.floatText(x, y - 110, '상대 턴이 끝나면 싹둑!', '#b9c3cf'); } });
 
 /* --- 볼펜 --- */
@@ -5796,49 +5833,49 @@ class Stamp extends Character {
   static basic = StampSlam; static special = SealDrop;
   get maxHp() { return 130; } get displayName() { return '도장'; } get imageKey() { return 'stamp'; }
   get basicWeapon() { return Stamp.basic; } get specialWeapon() { return Stamp.special; }
-  createAbilities() { return [new ConfirmStamp(), new Charge()]; }
+  createAbilities() { return [new ConfirmStamp(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('wood'); }
 }
 class Compass extends Character {
   static basic = CircleSlash; static special = CircleCut;
   get maxHp() { return 85; } get displayName() { return '컴퍼스'; } get imageKey() { return 'compass'; }
   get basicWeapon() { return Compass.basic; } get specialWeapon() { return Compass.special; }
-  createAbilities() { return [new NeedlePin(), new Charge()]; }
+  createAbilities() { return [new NeedlePin(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('metal', 'blade'); }
 }
 class Pen extends Character {
   static basic = new PenDive(); static special = new ThreeColor();
   get maxHp() { return 80; } get displayName() { return '볼펜'; } get imageKey() { return 'pen'; }
   get basicWeapon() { return Pen.basic; } get specialWeapon() { return Pen.special; }
-  createAbilities() { return [new ClickSpring(), new Charge()]; }
+  createAbilities() { return [new ClickSpring(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('plastic'); }
 }
 class Umbrella extends Character {
   static basic = UmbrellaPoke; static special = OpenUmbrella;
   get maxHp() { return 105; } get displayName() { return '우산'; } get imageKey() { return 'umbrella'; }
   get basicWeapon() { return Umbrella.basic; } get specialWeapon() { return Umbrella.special; }
-  createAbilities() { return [new UmbrellaCanopy(), new Charge()]; }
+  createAbilities() { return [new UmbrellaCanopy(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('cloth'); }
 }
 class Extinguisher extends Character {
   static basic = PowderSpray; static special = new JetBlast();
   get maxHp() { return 120; } get displayName() { return '소화기'; } get imageKey() { return 'extinguisher'; }
   get basicWeapon() { return Extinguisher.basic; } get specialWeapon() { return Extinguisher.special; }
-  createAbilities() { return [new FireProof(), new Charge()]; }
+  createAbilities() { return [new FireProof(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('metal'); }
 }
 class Sharpener extends Character {
   static basic = new DrillDash(); static special = new Burrow();
   get maxHp() { return 90; } get displayName() { return '연필깎이'; } get imageKey() { return 'sharpener'; }
   get basicWeapon() { return Sharpener.basic; } get specialWeapon() { return Sharpener.special; }
-  createAbilities() { return [new Charge()]; }
+  createAbilities() { return [new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('plastic', 'shave'); }
 }
 class IdCard extends Character {
   static basic = LanyardSwing; static special = AccessGate;
   get maxHp() { return 90; } get displayName() { return '사원증'; } get imageKey() { return 'idcard'; }
   get basicWeapon() { return IdCard.basic; } get specialWeapon() { return IdCard.special; }
-  createAbilities() { return [new AccessBadge(), new Charge()]; }
+  createAbilities() { return [new AccessBadge(), new Charge(), new CloseMobility()]; }
   createTag() { return new MaterialTag('plastic'); }
 }
 class BizCard extends Character {
@@ -5895,7 +5932,7 @@ class Fan extends Character {
   static basic = Gust; static special = Typhoon;
   get maxHp() { return 90; } get displayName() { return '선풍기'; } get imageKey() { return 'fan'; }
   get basicWeapon() { return Fan.basic; } get specialWeapon() { return Fan.special; }
-  createAbilities() { return [new OwnWind()]; }
+  createAbilities() { return [new OwnWind(), new CloseMobility()]; }
   createTag() { return new MaterialTag('electronic'); }
 }
 class Pushpin extends Character {
@@ -5930,7 +5967,7 @@ class Sanitizer extends Character {
   static basic = SanitizeSpray; static special = FullClean;
   get maxHp() { return 95; } get displayName() { return '손소독제'; } get imageKey() { return 'sanitizer'; }
   get basicWeapon() { return Sanitizer.basic; } get specialWeapon() { return Sanitizer.special; }
-  createAbilities() { return [new AntiSticky()]; }
+  createAbilities() { return [new AntiSticky(), new CloseMobility()]; }
   createTag() { return new MaterialTag('liquid'); }
 }
 class Cactus extends Character {
@@ -5965,13 +6002,13 @@ class Labeler extends Character {
 
 /* ---------- 고르는 화면: 새 24종 추가 + 역할 필터 태그(44종) ---------- */
 ROSTER.push(
-  { cls: Stamp, key: 'stamp', name: '도장', role: 'melee', badge: '탱커', atk: 3, isNew: true, desc: "쾅 찍기 35 · 결재 도장 45", basicDesc: "쾅 찍기 35: 바로 앞 내려찍기, 다음 턴 점프 불가", specialDesc: "결재 도장 45: 조준 지점에 큰 도장 낙하, 지형 평탄화", ability: "확인 도장: 같은 상대 2턴 연속 명중 시 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: Compass, key: 'compass', name: '컴퍼스', role: 'melee', badge: '절단', atk: 4, isNew: true, desc: "원 그리기 30 · 원형 오려내기 20", basicDesc: "원 그리기 30: 360° 회전 베기", specialDesc: "원형 오려내기 20: 1턴 뒤 원 안 지형이 떨어져 나감", ability: "바늘 고정: 안 움직인 턴엔 안 밀림 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: Pen, key: 'pen', name: '볼펜', role: 'melee', badge: '점프', atk: 4, isNew: true, desc: "펜촉 내려찍기 25~50 · 3색 볼펜", basicDesc: "펜촉 내려찍기 25~50: 높이만큼 셈", specialDesc: "3색 볼펜: 빨강 35·파랑 밀침 20·검정 파괴 15", ability: "딸깍: 점프 높이 2배 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: Umbrella, key: 'umbrella', name: '우산', role: 'melee', badge: '방어', atk: 3, isNew: true, desc: "우산 찌르기 35 · 우산 펴기", basicDesc: "우산 찌르기 35: 밀침", specialDesc: "우산 펴기: 위·앞 탄 피해 70% 막기 + 활공", ability: "낙하 피해 없음 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: Extinguisher, key: 'extinguisher', name: '소화기', role: 'melee', badge: '연막', atk: 3, isNew: true, desc: "분말 분사 25 · 제트 분사 40", basicDesc: "분말 분사 25: 앞 원뿔 밀침 + 연기 1턴", specialDesc: "제트 분사 40: 반동으로 크게 날아가 부딪힘", ability: "불 끄기: 화상·장판 피해 없음 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: Sharpener, key: 'sharpener', name: '연필깎이', role: 'melee', badge: '굴착', atk: 4, isNew: true, desc: "드릴 돌진 40 · 땅굴 45", basicDesc: "드릴 돌진 40: 지형을 파며 전진", specialDesc: "땅굴 45: 땅속 300px 이동 후 솟구쳐 띄움", ability: "깎기: 나무 상대 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
-  { cls: IdCard, key: 'idcard', name: '사원증', role: 'melee', badge: '순간이동', atk: 3, isNew: true, desc: "줄 휘두르기 30 · 출입 게이트", basicDesc: "줄 휘두르기 30: 원심력 휘두르기, 맞으면 위로 띄움", specialDesc: "출입 게이트: 3턴 동안 순간이동 문 2개(사람·탄 통과)", ability: "출입 권한: 자기 게이트는 게이지 없이 통과 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반)" },
+  { cls: Stamp, key: 'stamp', name: '도장', role: 'melee', badge: '탱커', atk: 3, isNew: true, desc: "쾅 찍기 35 · 결재 도장 45", basicDesc: "쾅 찍기 35: 바로 앞 내려찍기, 다음 턴 점프 불가", specialDesc: "결재 도장 45: 조준 지점에 큰 도장 낙하, 지형 평탄화", ability: "확인 도장: 같은 상대 2턴 연속 명중 시 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Compass, key: 'compass', name: '컴퍼스', role: 'melee', badge: '절단', atk: 4, isNew: true, desc: "원 그리기 35 · 원형 오려내기 20", basicDesc: "원 그리기 35: 360° 회전 베기", specialDesc: "원형 오려내기 20: 1턴 뒤 원 안 지형이 떨어져 나감", ability: "바늘 고정: 안 움직인 턴엔 안 밀림 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Pen, key: 'pen', name: '볼펜', role: 'melee', badge: '점프', atk: 4, isNew: true, desc: "펜촉 내려찍기 25~50 · 3색 볼펜", basicDesc: "펜촉 내려찍기 25~50: 높이만큼 셈", specialDesc: "3색 볼펜: 빨강 35·파랑 밀침 20·검정 파괴 15", ability: "딸깍: 점프 높이 2배 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Umbrella, key: 'umbrella', name: '우산', role: 'melee', badge: '방어', atk: 3, isNew: true, desc: "우산 찌르기 35 · 우산 펴기", basicDesc: "우산 찌르기 35: 밀침", specialDesc: "우산 펴기: 위·앞 탄 피해 70% 막기 + 활공", ability: "낙하 피해 없음 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Extinguisher, key: 'extinguisher', name: '소화기', role: 'melee', badge: '연막', atk: 3, isNew: true, desc: "분말 분사 25 · 제트 분사 40", basicDesc: "분말 분사 25: 앞 원뿔 밀침 + 연기 1턴", specialDesc: "제트 분사 40: 반동으로 크게 날아가 부딪힘", ability: "불 끄기: 화상·장판 피해 없음 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Sharpener, key: 'sharpener', name: '연필깎이', role: 'melee', badge: '굴착', atk: 4, isNew: true, desc: "드릴 돌진 40 · 땅굴 45", basicDesc: "드릴 돌진 40: 지형을 파며 전진", specialDesc: "땅굴 45: 땅속 300px 이동 후 솟구쳐 띄움", ability: "깎기: 나무 상대 +20% · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: IdCard, key: 'idcard', name: '사원증', role: 'melee', badge: '순간이동', atk: 3, isNew: true, desc: "줄 휘두르기 30 · 출입 게이트", basicDesc: "줄 휘두르기 30: 원심력 휘두르기, 맞으면 위로 띄움", specialDesc: "출입 게이트: 3턴 동안 순간이동 문 2개(사람·탄 통과)", ability: "출입 권한: 자기 게이트는 게이지 없이 통과 · 근접 공통 돌격(이동 게이지 절반, 다가간 뒤 받는 피해 -25%, 자기 폭발 피해 절반, 턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
   { cls: BizCard, key: 'bizcard', name: '명함', role: 'ranged', badge: '바람', atk: 3, isNew: true, desc: "명함 수리검 12×3 · 명함 폭풍 10+바람×8 (최대 50)", basicDesc: "명함 수리검 12×3: 바람 2배로 휨", specialDesc: "명함 폭풍 10+바람×8 (최대 50)", ability: "순풍: 바람 방향으로 쏘면 +20%" },
   { cls: Globe, key: 'globe', name: '지구본', role: 'ranged', badge: '굴림', atk: 3, isNew: true, desc: "지구본 굴리기 35 · 자전 반전", basicDesc: "지구본 굴리기 35: 지형 따라 구르다 폭발", specialDesc: "자전 반전: 상대 턴 중력 1.5배 + 바람 뒤집기", ability: "둥근 몸: 비탈 이동 절반" },
   { cls: ClearFile, key: 'clearfile', name: '클리어파일', role: 'ranged', badge: '반사', atk: 3, isNew: true, desc: "파일 원반 25 · 반사막", basicDesc: "파일 원반 25: 얇은 지형 한 겹 관통", specialDesc: "반사막: 2턴 동안 탄을 되돌림", ability: "얇은 몸: 판정 0.8배" },
@@ -5979,12 +6016,12 @@ ROSTER.push(
   { cls: Phone, key: 'phone', name: '전화기', role: 'ranged', badge: '반전', atk: 3, isNew: true, desc: "벨소리 25 · 착신 전환 30", basicDesc: "벨소리 25: 지형을 뚫는 둥근 파동, 밀침 큼", specialDesc: "착신 전환 30: 다음 턴 좌우 이동·조준 반전", ability: "발신자 표시: 지형 뒤 상대 윤곽 보임" },
   { cls: Magnet, key: 'magnet', name: '자석', role: 'ranged', badge: '유도', atk: 3, isNew: true, desc: "자석탄 30 · 자기장 30", basicDesc: "자석탄 30: 금속 상대 쪽으로 휨", specialDesc: "자기장 30: 2턴 동안 금속 탄을 빗나가게, 금속 상대 끌어옴", ability: "N극 S극: 금속 상대는 밀리지 않고 끌려옴" },
   { cls: Magnifier, key: 'magnifier', name: '돋보기', role: 'ranged', badge: '거대화', atk: 3, isNew: true, desc: "렌즈 탄 25 · 거대화", basicDesc: "렌즈 탄 25: 폭발 범위 2배 대신 피해 낮음", specialDesc: "거대화: 상대 몸을 1턴 1.5배로 키워 맞히기 쉽게, 이동 느리게", ability: "초점: 멈춘 상대에게 +15%" },
-  { cls: Fan, key: 'fan', name: '선풍기', role: 'special', badge: '바람', atk: 2, isNew: true, desc: "돌풍 15 · 태풍 모드", basicDesc: "돌풍 15: 앞 원뿔로 크게 밀어냄, 날아오는 탄 꺾기", specialDesc: "태풍 모드: 2턴 동안 바람 방향·세기 고정", ability: "내 바람: 자기 탄은 바람 무시" },
+  { cls: Fan, key: 'fan', name: '선풍기', role: 'special', badge: '바람', atk: 2, isNew: true, desc: "돌풍 15 · 태풍 모드", basicDesc: "돌풍 15: 앞 원뿔로 크게 밀어냄, 날아오는 탄 꺾기", specialDesc: "태풍 모드: 2턴 동안 바람 방향·세기 고정", ability: "내 바람: 자기 탄은 바람 무시 · 근접 몸놀림(턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
   { cls: Pushpin, key: 'pushpin', name: '압정', role: 'special', badge: '함정', atk: 3, isNew: true, desc: "압정 뿌리기 15 · 숨은 압정 45", basicDesc: "압정 뿌리기 15: 3개 박음(3턴), 밟으면 게이지 -20", specialDesc: "숨은 압정 45: 흐리게 보이는 지뢰", ability: "가벼움: 이동 0.8배" },
   { cls: Timer, key: 'timer', name: '타이머', role: 'special', badge: '시한폭탄', atk: 4, isNew: true, desc: "째깍 폭탄 45 · 알람 20", basicDesc: "째깍 폭탄 45: 붙어서 상대 턴 끝에 터짐", specialDesc: "알람 20: 상대 다음 턴 30초→15초", ability: "정시 퇴근: 15초 안에 끝내면 다음 턴 게이지 +20" },
   { cls: Whiteout, key: 'whiteout', name: '수정액', role: 'special', badge: '가리기', atk: 2, isNew: true, desc: "화이트 뿌리기 15 · 덧칠 25", basicDesc: "화이트 뿌리기 15: 다음 턴 각도기·힘 화살표 가림", specialDesc: "덧칠 25: 구멍을 흰 지형으로 메우고 가둠", ability: "빨리 마름: 흰 지형 1턴 뒤 단단해짐" },
   { cls: Scanner, key: 'scanner', name: '스캐너', role: 'special', badge: '복사', atk: 2, isNew: true, desc: "스캔 빛 15 · 붙여넣기", basicDesc: "스캔 빛 15: 지형 통과 빔, 상대를 스캔", specialDesc: "붙여넣기: 스캔한 상대 필살기를 한 번 사용", ability: "미리 보기: 스캔한 상대 다음 조준선이 보임" },
-  { cls: Sanitizer, key: 'sanitizer', name: '손소독제', role: 'special', badge: '정화', atk: 2, isNew: true, desc: "소독 분사 20 · 완전 소독", basicDesc: "소독 분사 20: 늪·얼룩·장판·압정 지우기", specialDesc: "완전 소독: 상태 해제 + 2턴 면역 + 체력 15", ability: "끈적 방지: 끈적 피해 -30%" },
+  { cls: Sanitizer, key: 'sanitizer', name: '손소독제', role: 'special', badge: '정화', atk: 2, isNew: true, desc: "소독 분사 20 · 완전 소독", basicDesc: "소독 분사 20: 늪·얼룩·장판·압정 지우기", specialDesc: "완전 소독: 상태 해제 + 2턴 면역 + 체력 15", ability: "끈적 방지: 끈적 피해 -30% · 근접 몸놀림(턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
   { cls: Cactus, key: 'cactus', name: '선인장 화분', role: 'special', badge: '회복', atk: 2, isNew: true, desc: "가시 산탄 12×3 · 광합성", basicDesc: "가시 산탄 12×3: 맞으면 1턴 받는 피해 +10%", specialDesc: "광합성: 3턴 턴마다 체력 +15, 그동안 이동 불가", ability: "가시 몸: 근접 공격자에게 10" },
   { cls: Webcam, key: 'webcam', name: '웹캠', role: 'special', badge: '포탑', atk: 3, isNew: true, desc: "줌 샷 25 · 감시 모드", basicDesc: "줌 샷 25: 거의 직선, 화면 확대", specialDesc: "감시 모드: 체력 30 포탑 3턴, 움직이면 자동 사격 15", ability: "녹화: 상대 마지막 궤적 다시 보기" },
   { cls: BubbleWrap, key: 'bubblewrap', name: '에어캡', role: 'special', badge: '보호막', atk: 2, isNew: true, desc: "뽁뽁 폭탄 20 · 에어캡 갑옷", basicDesc: "뽁뽁 폭탄 20: 터질 때 주변 작은 연쇄 폭발", specialDesc: "에어캡 갑옷: 다음 피해 3번 각각 -10, 터질 때 작은 폭발", ability: "완충: 낙하 피해 절반, 맞으면 통통 튐" },
@@ -6001,6 +6038,122 @@ const ROLE_FILTER_DESC = {"정밀": "직선·저격처럼 정확히 노려 맞�
   const fix = (k, o) => Object.assign(ROSTER.find(e => e.key === k), o);
   fix('bookshelf', { changed: 'basic', desc: '체력 150 · 책 모서리 치기 35 · 책사태' });
   fix('charger', { changed: 'both', desc: '플러그 꽂기 25 + 전기 장판 · 스파크 돌진' });
+}
+/* ================= 2026-12-09 근접형 종합 대책 =================
+   1) 벽 부수기: 근접 14종과 원거리 공격이 없는 특수(선풍기·손소독제)의 첫 스킬(기본기)이
+      쓰기 전에 조준 방향 앞 지형을 몸이 지나갈 만큼 뚫는다 (금속 벽은 못 뚫음).
+      무기 클래스를 고치지 않고 '감싸는 무기'(WallBreaker)로 붙인다 (컴포지션 · 다형성).
+   2) 걷기 몸놀림(턱 넘기·낮은 벽 기어오르기·내리막 붙어 걷기)은 3-characters.js walk와 Charge 능력 훅. */
+
+/** 다른 무기를 감싸 '쓰기 전에 앞 지형 뚫기'를 더하는 무기. 이름·게이지·조준은 안쪽 무기를 그대로 따름 */
+class WallBreaker extends Weapon {
+  static NOTE = '벽 부수기: 조준한 쪽 앞 지형을 몸이 지나갈 만큼 뚫음 (금속 벽은 못 뚫음)';
+  #inner; #reach;
+  constructor(inner, reach = 130) { super(); this.#inner = inner; this.#reach = reach; }
+  get inner() { return this.#inner; }
+  get reach() { return this.#reach; }
+  get name() { return this.#inner.name; }
+  get cost() { return this.#inner.cost; }
+  get speed() { return this.#inner.speed; }
+  get gravity() { return this.#inner.gravity; }
+  get previewSteps() { return this.#inner.previewSteps; }
+  get countsAsAttack() { return this.#inner.countsAsAttack; }
+  blockReason(g, o, a, p) { return this.#inner.blockReason(g, o, a, p); }
+  rangeGuide(ctx, g, o, aiming, reveal) { this.#inner.rangeGuide(ctx, g, o, aiming, reveal); }
+  describe(owner) {
+    const e = this.#inner.describe(owner);
+    return { ...e, fx: [...(e.fx ?? []), WallBreaker.NOTE] };
+  }
+  fire(g, o, a, p) {
+    WallBreaker.dig(g, o, a, this.#reach);
+    this.#inner.fire(g, o, a, p);
+  }
+  preview(ctx, g, o, aim) {
+    const t = WallBreaker.#path(g, o, aim.angle, this.#reach);
+    if (t.len > 10) {
+      ctx.save(); ctx.strokeStyle = '#ffffff40'; ctx.lineWidth = WallBreaker.#radius(o) * 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(t.x0 + t.ux * 14, t.y0 + t.uy * 14); ctx.lineTo(t.x0 + t.ux * t.len, t.y0 + t.uy * t.len); ctx.stroke(); ctx.restore();
+    }
+    this.#inner.preview(ctx, g, o, aim);
+  }
+  static #radius(o) { return 24 * o.bodyScale; }
+  /** 뚫을 길: 금속 벽이나 다른 캐릭터 앞에서 멈춤 */
+  static #path(g, o, a, R) {
+    const [x0, y0] = Weapon.muzzle(o), ux = Math.cos(a), uy = -Math.sin(a);
+    let len = 0;
+    for (let d = 12; d <= R; d += 6) {
+      const px = x0 + ux * d, py = y0 + uy * d;
+      if (px < 0 || px >= W || py < 0 || py >= H) break;
+      if (g.terrain.layerSolidAt('metal', px, py)) break;
+      if (g.characters.some(c => c !== o && c.alive && c.hitTest(px, py, 2))) break;
+      len = d;
+    }
+    return { x0, y0, ux, uy, len };
+  }
+  /** 조준 방향으로 지형 뚫기. 부서진 픽셀 수 */
+  static dig(g, o, a, R) {
+    const t = WallBreaker.#path(g, o, a, R), r = WallBreaker.#radius(o);
+    let removed = 0;
+    for (let d = 14; d <= t.len; d += 8) removed += g.terrain.carve(t.x0 + t.ux * d, t.y0 + t.uy * d, r);
+    if (removed > 30) {
+      const ex = t.x0 + t.ux * t.len, ey = t.y0 + t.uy * t.len;
+      g.hazards.forEach(h => h.onExplosion(g, ex, ey, r * 0.6));
+      g.fx.burst(ex, ey, g.terrain.colorAt(ex, ey) ?? '#c9b28f', 10, 'chunk', 0.7);
+      g.fx.dust(ex, ey);
+      g.floatText(o.x, o.y - 110 * o.bodyScale, '벽 부수기!', '#ffd166');
+    }
+    return removed;
+  }
+}
+
+/** 근접형 공통 규칙과 벽 부수기를 붙이는 곳 (캐릭터 클래스 키 → 첫 스킬을 감쌈) */
+class MeleeKit {
+  /** 원거리 공격 수단이 없는 특수 캐릭터 (첫 스킬이 몸 가까이만 닿음) */
+  static NO_RANGE_SPECIAL = ['fan', 'sanitizer'];
+  /** 이미 첫 스킬이 지형을 크게 뚫는 캐릭터 (드릴 돌진) */
+  static ALREADY_DIGS = ['sharpener'];
+  static apply(roster) {
+    for (const r of roster) {
+      const wants = r.role === 'melee' || MeleeKit.NO_RANGE_SPECIAL.includes(r.key);
+      if (!wants || MeleeKit.ALREADY_DIGS.includes(r.key) || r.cls.basic instanceof WallBreaker) continue;
+      r.cls.basic = new WallBreaker(r.cls.basic);
+      r.wallBreak = true;
+    }
+  }
+}
+MeleeKit.apply(ROSTER);
+
+/** 근접 공통 스킬3 '돌격 도약': 조준한 포물선으로 몸을 날려 금속 기둥·구덩이를 건넘 (공격으로 치지 않음).
+    Charge 능력이 보조 도구로 내놓는다 (1-core.js Charge.utility) */
+class ChargeLeap extends Weapon {
+  get cost() { return 30; }
+  get name() { return '돌격 도약'; }
+  get speed() { return 15; }
+  get previewSteps() { return 90; }
+  get countsAsAttack() { return false; }
+  blockReason(g, o) {
+    if (!o.grounded) return '땅에 서 있어야 해요';
+    return o.canJump() && o.canMove() ? null : '지금은 뛸 수 없어요';
+  }
+  fire(g, o, a, p) {
+    const [vx, vy] = Weapon.velocity(a, Math.max(0.3, p), this.speed);
+    g.fx.dust(o.x, o.y);
+    g.addProjectile(new LeapMover(g, o, vx, vy,
+      foe => { foe.knockback(Math.sign(foe.x - o.x) || 1, 0.3); o.vy = -3; },
+      () => g.fx.dust(o.x, o.y)));
+  }
+  preview(ctx, g, o, aim) {
+    const [vx0, vy0] = Weapon.velocity(aim.angle, Math.max(0.3, aim.power), this.speed);
+    let x = o.x, y = o.y - o.bodyHeight / 2, vx = vx0, vy = vy0;
+    ctx.save(); ctx.fillStyle = '#f08a3c';
+    for (let i = 0; i < this.previewSteps; i++) {
+      vy += G * g.gravityFactor; x += vx; y += vy;
+      if (g.solidAt(x, y + o.bodyHeight / 2)) break;
+      if (i % 3 === 0) { const k = 1 - i / this.previewSteps; ctx.globalAlpha = 0.3 + 0.6 * k; ctx.beginPath(); ctx.arc(x, y, 2.5 + 3 * k, 0, 7); ctx.fill(); }
+    }
+    ctx.globalAlpha = 0.8; ctx.strokeStyle = '#f08a3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, o.bodyRadius, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
 }
 
 /* ================= 스킬 설명 (2026-12-08: 스킬 버튼 길게 누르기) =================
@@ -6028,14 +6181,14 @@ class SkillCard {
 class SkillGuide {
   static #NONE = { k: '-', d: '-', r: '-', w: '-', fx: [] };
   /** 근접 공통 규칙 (돌격 능력) */
-  static MELEE_NOTE = '근접 돌격: 걷기 게이지 절반, 60 넘게 다가간 뒤 받는 피해 -25%, 내 폭발에 내가 받는 피해 절반';
+  static MELEE_NOTE = '근접 돌격: 걷기 게이지 절반, 60 넘게 다가간 뒤 받는 피해 -25%, 내 폭발에 내가 받는 피해 절반\n근접 몸놀림: 턱은 그냥 넘고 몸 높이만 한 낮은 벽은 걸어서 기어오름 · 첫 스킬로 벽 부수기 · 스킬3 돌격 도약';
   static #BOOK = {
     /* ---- 근접 ---- */
     '칼날 찌르기': { k: '근접 찌르기 (직선)', d: '40', r: '앞으로 110 (몸 2칸쯤)', w: '없음', fx: ['지나간 자리 지형을 잘라 냄', '필살기 뒤 2턴 동안 사거리 절반'], tip: '금속 벽은 못 뚫어요' },
     '칼날 똑': { k: '파편 3개 부채꼴 발사', d: '한 개 25 (3개 다 맞으면 75)', r: '포물선, 빠름', w: '약함 (0.5배)', fx: ['쓰고 나면 2턴 동안 칼날 찌르기 사거리 절반'] },
     '책 모서리 치기': { k: '근접 내려치기 (직선)', d: '35', r: '앞으로 110', w: '없음', fx: ['상대를 크게 밀어냄'] },
     '책사태': { k: '표식을 던져 그 위로 책 낙하', d: '책 1권 15 × 5권 (최대 75)', r: '표식 포물선 → 떨어진 곳 위에서 0.3초 간격', w: '표식만 약하게 (0.5배)', fx: ['책은 좌우로 조금씩 흩어져 떨어짐', '지형을 위에서부터 부숨'] },
-    '플러그 꽂기': { k: '근접 찌르기 (직선)', d: '25', r: '앞으로 110', w: '없음', fx: ['찌른 자리 바닥에 전기 장판 (2턴, 밟으면 피해)'] },
+    '플러그 꽂기': { k: '근접 찌르기 (직선)', d: '30', r: '앞으로 110', w: '없음', fx: ['찌른 자리 바닥에 전기 장판 (2턴, 밟으면 피해)'] },
     '스파크 돌진': { k: '조준 방향으로 몸통 돌진', d: '45', r: '50 + 힘만큼 최대 210', w: '없음', fx: ['맞으면 감전: 상대 다음 턴 게이지 -30', '벽에 부딪히면 주변 폭발 20', '지나간 길에 전기 장판 1턴'] },
     '밀치기': { k: '근접 밀기 (직선)', d: '35', r: '앞으로 110', w: '없음', fx: ['아주 크게 밀어냄 (낭떠러지로!)'] },
     '싹싹 지우기': { k: '지형을 지우며 돌진', d: '45', r: '50 + 힘만큼 최대 250', w: '없음', fx: ['가는 길 지형을 지움 (금속에서 멈춤)', '맞은 상대를 밀어냄'] },
@@ -6047,7 +6200,8 @@ class SkillGuide {
     '반격 태세': { k: '자세 잡기 (나에게)', d: '반격 50', r: '내 둘레 170', w: '없음', fx: ['다음 상대 턴에 둘레 안에서 나를 친 상대에게 50 되돌려 줌'], tip: '상대가 다가올 때 쓰세요' },
     '쾅 찍기': { k: '근접 내려찍기 (직선)', d: '35', r: '앞으로 95', w: '없음', fx: ['맞은 상대 다음 턴 점프 불가', '같은 상대를 2턴 연속 맞히면 +20%'] },
     '결재 도장': { k: '표식을 던져 큰 도장 낙하', d: '45 (폭발 반지름 75)', r: '표식 포물선', w: '보통', fx: ['떨어진 곳 위쪽 지형을 평평하게 깎음', '2턴 연속 명중 +20%'] },
-    '원 그리기': { k: '360° 회전 베기', d: '30', r: '내 둘레 105', w: '없음', fx: ['둘레 전체를 한 번에 벰, 밀어냄'] },
+    '돌격 도약': { k: '조준한 포물선으로 몸을 날림 (근접 공통 스킬3)', d: '-', r: '힘만큼, 최대 약 900 (높이 최대 약 450)', w: '없음', fx: ['금속 기둥·높은 벽·구덩이를 건널 때 씀', '상대 몸에 닿으면 멈추고 살짝 밀어냄', '공격으로 치지 않음 (충전기 충전 유지)'], tip: '도착 원이 보이는 곳에 내려앉아요. 벽 부수기로 못 뚫는 금속 벽에 쓰세요' },
+    '원 그리기': { k: '360° 회전 베기', d: '35', r: '내 둘레 115', w: '없음', fx: ['둘레 전체를 한 번에 벰, 밀어냄'] },
     '원형 오려내기': { k: '표식을 던져 원 그리기', d: '20 (원 안에 있으면)', r: '표식 포물선 · 반지름 90 원', w: '보통', fx: ['상대 턴이 끝나면 원 안 지형이 통째로 떨어져 나감'], tip: '상대 발밑에 그려 떨어뜨리세요' },
     '펜촉 내려찍기': { k: '높이 뛰어올라 내려찍기', d: '25~50 (높이 떨어질수록 셈)', r: '포물선으로 내가 날아감', w: '없음', fx: ['상대에게 닿으면 밀어내고 튕겨 오름'] },
     '3색 볼펜': { k: '세 갈래 근접 (빨강·파랑·검정)', d: '빨강 35 · 파랑 20 · 검정 15', r: '앞으로 세 방향', w: '없음', fx: ['파랑: 크게 밀어냄', '검정: 지형 파괴'] },
