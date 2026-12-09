@@ -7495,16 +7495,25 @@ class SkillBook {
 }
 
 /* ---------- 움직임 부품 ---------- */
+/** 점프로 못 넘은 벽 자리 기억 (한 경기 동안, 캡슐화) */
+class RouteMemory {
+  #spots = [];
+  remember(x, dir) { if (!this.knows(x, dir)) this.#spots.push({ x, dir }); }
+  knows(x, dir) { return this.#spots.some(s => s.dir === dir && Math.abs(s.x - x) < 80); }
+  get size() { return this.#spots.length; }
+}
 /** 공통 틀: run()은 프레임마다 yield하며 pilot.input을 바꿈 */
 class MoveStrategy {
   constructor() { if (new.target === MoveStrategy) throw new Error('MoveStrategy는 직접 만들 수 없습니다'); }
   /** @returns generator */
   *run(pilot) { throw new Error('run()을 구현하세요'); }
   get label() { return ''; }
-  /** 한 방향으로 걷기: 막히면 점프 → (허락되면) 돌격 도약 → 벽 부수기. stop(a)이 참이면 멈춤 */
+  /** 한 방향으로 걷기: 막히면 점프 한 번 → 못 넘으면 스킬1로 길 뚫기(그 자리를 기억해 다음 턴부터는 바로 뚫음)
+   *  → 못 뚫는 캐릭터는 (허락되면) 돌격 도약. stop(a)이 참이면 멈춤 */
   static *walk(pilot, dir, { frames, keep, stop, allowDig = true }) {
-    const { g, a, level } = pilot, input = pilot.input;
-    let lastX = a.x, lastY = a.y, stuck = 0, jumps = 0, leaps = 0, dug = false;
+    const { g, a, level } = pilot, input = pilot.input, routes = pilot.routes;
+    const canDig = () => allowDig && MoveStrategy.digs(a) && a.gauge >= a.basicWeapon.cost + keep * 0.5;
+    let lastX = a.x, lastY = a.y, stuck = 0, jumpX = null, leaps = 0, digs = 0;
     for (let i = 0; i < frames && pilot.alive; i++) {
       if (stop(a) || a.gauge <= keep || !a.canMove()) break;   // 테이프·심에 묶이면 걷지 않음 (게이지 아낌)
       // 낭떠러지 앞이면 멈춤 (도약할 수 있으면 도약 시도)
@@ -7515,13 +7524,26 @@ class MoveStrategy {
       lastX = a.x; lastY = a.y;
       if (cliff || stuck > 8) {
         input.left = input.right = false;
-        if (!cliff && jumps < 2 && a.canJump()) { jumps++; stuck = 0; input.jump = true; yield; continue; }
-        if (level.leap && leaps < 2 && (yield* MoveStrategy.#leap(pilot, dir, keep))) { leaps++; jumps = 0; stuck = 0; lastX = a.x; lastY = a.y; continue; }
-        if (allowDig && level.dig && !dug && MoveStrategy.digs(a) && a.gauge >= a.basicWeapon.cost + keep * 0.5) {
-          dug = true; stuck = 0; jumps = 0;
-          yield* pilot.fireSlot('basic', dir > 0 ? 0.12 : Math.PI - 0.12, 1, false);
-          lastX = a.x; lastY = a.y; continue;
+        if (!cliff) {
+          const known = routes.knows(a.x, dir);
+          // 점프했는데도 거의 못 나갔으면: 이 벽은 점프로 못 넘음 → 기억
+          const jumpFailed = jumpX !== null && (a.x - jumpX) * dir < 24;
+          if (jumpFailed) routes.remember(a.x, dir);
+          if ((!known || !canDig()) && jumpX === null && a.canJump()) {   // 못 뚫는 캐릭터는 계속 점프로
+            AiPilot.log?.push({ ev: 'jump', t: pilot.turn, x: Math.round(a.x) });
+            jumpX = a.x; stuck = 0; input.jump = true; yield; continue;
+          }
+          if ((known || jumpFailed) && digs < 3 && canDig()) {
+            AiPilot.log?.push({ ev: 'dig', t: pilot.turn, x: Math.round(a.x), known });
+            digs++; stuck = 0; jumpX = null;
+            pilot.status = '길 뚫는 중';
+            yield* pilot.fireSlot('basic', dir > 0 ? 0.12 : Math.PI - 0.12, 1, false);
+            lastX = a.x; lastY = a.y; continue;
+          }
+          if (jumpX !== null && !jumpFailed) { jumpX = null; stuck = 0; continue; }   // 점프로 조금 나아갔으면 다시 걷기
         }
+        if (level.leap && leaps < 2 && (yield* MoveStrategy.#leap(pilot, dir, keep))) { leaps++; jumpX = null; stuck = 0; lastX = a.x; lastY = a.y; continue; }
+        AiPilot.log?.push({ ev: 'giveup', t: pilot.turn, x: Math.round(a.x), digs, cliff, dig: MoveStrategy.digs(a), g: Math.round(a.gauge), keep: Math.round(keep), air: !a.canJump() });
         break;
       }
       const mir = a.controlsMirrored;
@@ -7600,13 +7622,14 @@ class AiPilot {
   input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
   #it; #book; #shift = new Map(); #banned = new Set();
   status = '';
-  #trust;
-  constructor(game, side, book, level, trust = new Map()) {
-    this.g = game; this.side = side; this.level = level; this.#book = book; this.#trust = trust;
+  #trust; #routes;
+  constructor(game, side, book, level, trust = new Map(), routes = new RouteMemory()) {
+    this.g = game; this.side = side; this.level = level; this.#book = book; this.#trust = trust; this.#routes = routes;
     this.turn = game.turns.turnNumber;
     this.#it = this.#play();
   }
   get a() { return this.g.characters[this.side]; }
+  get routes() { return this.#routes; }
   get o() { return this.g.opponentOf(this.a); }
   /** 아직 내 턴이고 게임이 안 끝났는가 */
   get alive() { const g = this.g; return !g.over && g.turns.turnNumber === this.turn && g.active === this.a && this.a.alive; }
@@ -7842,7 +7865,7 @@ class AiPilot {
 
 /** 컴퓨터 대전 진행기: 앱 루프가 매 프레임 step을 부름 */
 class AiMatch {
-  #game = null; #level; #side; #pilot = null; #book = null; #prep = null; #trust = new Map();
+  #game = null; #level; #side; #pilot = null; #book = null; #prep = null; #trust = new Map(); #routes = new RouteMemory();
   static #idle = { left: false, right: false, jump: false, face: 0, jumpUp: false };
   constructor(levelId, side = 1) { this.#level = AiLevel.find(levelId); this.#side = side; }
   get level() { return this.#level; }
@@ -7853,7 +7876,7 @@ class AiMatch {
   /** 지금 컴퓨터가 무엇을 하는지 (HUD 글자) */
   get status() { return this.#pilot?.status ?? ''; }
   attach(game) {
-    this.#game = game;
+    this.#game = game; this.#routes = new RouteMemory();
     const a = game.characters[this.#side], o = game.characters[1 - this.#side];
     this.#prep = SkillBook.build(a.constructor, o.constructor);
   }
@@ -7872,7 +7895,7 @@ class AiMatch {
     this.#prepare(this.#book ? 0 : 7);
     if (g.over || g.turns.current !== this.#side) { this.#pilot = null; g.update(dt, input); return; }
     if (!this.#book) { this.#prepare(1e9); }
-    if (!this.#pilot || this.#pilot.turn !== g.turns.turnNumber) this.#pilot = new AiPilot(g, this.#side, this.#book, this.#level, this.#trust);
+    if (!this.#pilot || this.#pilot.turn !== g.turns.turnNumber) this.#pilot = new AiPilot(g, this.#side, this.#book, this.#level, this.#trust, this.#routes);
     this.#pilot.tick();
     g.update(dt, this.#pilot.input);
   }
