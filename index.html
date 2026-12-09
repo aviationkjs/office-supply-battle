@@ -5860,7 +5860,10 @@ const Enlarge = new SelfSkill({ name: '거대화', color: '#ffe066',
   preview: (ctx, g, o) => { const f = g.opponentOf(o); if (f?.alive) drawRing(ctx, f.x, f.centerY, f.bodyRadius * 1.6, '#ffe066cc'); } });
 
 /* --- 선풍기 --- */
-const Gust = new ConeBlast({ name: '돌풍', R: 170, half: 0.55, dmg: 15, knock: 2.2, color: '#bfe4f2' });
+/** 2026-12-10: 근접형 원뿔 → 원거리 바람 대포 (특수지만 원거리) */
+const Gust = new ShotWeapon({ name: '바람 대포', speed: 17, gravity: G * 0.45, steps: 40,
+  opt: (g, o) => ({ radius: 24, damage: 12, windFactor: 0, color: '#bfe4f2', size: 9,
+    onHit: c => { if (c !== o) c.knockback(Math.sign(c.x - o.x) || o.facing, 0.5); } }) });
 const Typhoon = new SelfSkill({ name: '태풍 모드', color: '#bfe4f2', use: (g, o, a, p) => {
   const lv = (Math.cos(a) >= 0 ? 1 : -1) * Math.max(1, Math.round(1 + 4 * p));
   g.wind.lock(lv, 2);
@@ -5946,13 +5949,15 @@ class Paste extends Weapon {
 }
 
 /* --- 손소독제 --- */
-const SanitizeSpray = new ConeBlast({ name: '소독 분사', R: 150, half: 0.55, dmg: 20, knock: 0.6, color: '#9fe3b0',
-  after: (g, o, a, hits, x, y) => {
-    const cx = x + Math.cos(a) * 90, cy = y - Math.sin(a) * 90, before = g.zones.length;
-    g.zones = g.zones.filter(z => !(z.dirty && Math.hypot(z.x - cx, z.y - cy) < 110 + z.r * 0.5));
-    g.hazards.forEach(h => h.clean?.(g, cx, cy, 120));
-    if (g.zones.length < before) g.floatText(cx, cy - 40, '깨끗!', '#9fe3b0');
-  } });
+/** 2026-12-10: 근접형 원뿔 → 던지는 소독 물방울 (떨어진 자리에서 터지며 청소) */
+const SanitizeClean = (g, cx, cy) => {
+  const before = g.zones.length;
+  g.zones = g.zones.filter(z => !(z.dirty && Math.hypot(z.x - cx, z.y - cy) < 110 + z.r * 0.5));
+  g.hazards.forEach(h => h.clean?.(g, cx, cy, 120));
+  if (g.zones.length < before) g.floatText(cx, cy - 40, '깨끗!', '#9fe3b0');
+};
+const SanitizeSpray = new ShotWeapon({ name: '소독 물방울', speed: 15,
+  opt: g => ({ radius: 42, damage: 26, windFactor: 0.5, color: '#9fe3b0', size: 8, onLand: (x, y) => SanitizeClean(g, x, y) }) });
 const FullClean = new SelfSkill({ name: '완전 소독', color: '#9fe3b0', use: (g, o) => {
   const n = o.clearHarmful(); o.addEffect(new CleanImmunity(2)); o.heal(15);
   g.fx.ring(o.x, o.centerY, 70, '#9fe3b0');
@@ -6108,7 +6113,7 @@ class Fan extends Character {
   static basic = Gust; static special = Typhoon;
   get maxHp() { return 90; } get displayName() { return '선풍기'; } get imageKey() { return 'fan'; }
   get basicWeapon() { return Fan.basic; } get specialWeapon() { return Fan.special; }
-  createAbilities() { return [new OwnWind(), new CloseMobility()]; }
+  createAbilities() { return [new OwnWind()]; }
   createTag() { return new MaterialTag('electronic'); }
 }
 class Pushpin extends Character {
@@ -6143,7 +6148,7 @@ class Sanitizer extends Character {
   static basic = SanitizeSpray; static special = FullClean;
   get maxHp() { return 95; } get displayName() { return '손소독제'; } get imageKey() { return 'sanitizer'; }
   get basicWeapon() { return Sanitizer.basic; } get specialWeapon() { return Sanitizer.special; }
-  createAbilities() { return [new AntiSticky(), new CloseMobility()]; }
+  createAbilities() { return [new AntiSticky()]; }
   createTag() { return new MaterialTag('liquid'); }
 }
 class Cactus extends Character {
@@ -6192,12 +6197,12 @@ ROSTER.push(
   { cls: Phone, key: 'phone', name: '전화기', role: 'ranged', badge: '반전', atk: 3, isNew: true, desc: "벨소리 25 · 착신 전환 30", basicDesc: "벨소리 25: 지형을 뚫는 둥근 파동, 밀침 큼", specialDesc: "착신 전환 30: 다음 턴 좌우 이동·조준 반전", ability: "발신자 표시: 지형 뒤 상대 윤곽 보임" },
   { cls: Magnet, key: 'magnet', name: '자석', role: 'ranged', badge: '유도', atk: 3, isNew: true, desc: "자석탄 30 · 자기장 30", basicDesc: "자석탄 30: 금속 상대 쪽으로 휨", specialDesc: "자기장 30: 2턴 동안 금속 탄을 빗나가게, 금속 상대 끌어옴", ability: "N극 S극: 금속 상대는 밀리지 않고 끌려옴" },
   { cls: Magnifier, key: 'magnifier', name: '돋보기', role: 'ranged', badge: '거대화', atk: 3, isNew: true, desc: "렌즈 탄 25 · 거대화", basicDesc: "렌즈 탄 25: 폭발 범위 2배 대신 피해 낮음", specialDesc: "거대화: 상대 몸을 1턴 1.5배로 키워 맞히기 쉽게, 이동 느리게", ability: "초점: 멈춘 상대에게 +15%" },
-  { cls: Fan, key: 'fan', name: '선풍기', role: 'special', badge: '바람', atk: 2, isNew: true, desc: "돌풍 15 · 태풍 모드", basicDesc: "돌풍 15: 앞 원뿔로 크게 밀어냄, 날아오는 탄 꺾기", specialDesc: "태풍 모드: 2턴 동안 바람 방향·세기 고정", ability: "내 바람: 자기 탄은 바람 무시 · 근접 몸놀림(턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Fan, key: 'fan', name: '선풍기', role: 'special', badge: '바람', atk: 2, isNew: true, desc: "바람 대포 18 · 태풍 모드", basicDesc: "바람 대포 18: 거의 곧게 날아가는 공기탄, 맞으면 크게 밀어냄", specialDesc: "태풍 모드: 2턴 동안 바람 방향·세기 고정", ability: "내 바람: 자기 탄은 바람 무시" },
   { cls: Pushpin, key: 'pushpin', name: '압정', role: 'special', badge: '함정', atk: 3, isNew: true, desc: "압정 뿌리기 15 · 숨은 압정 45", basicDesc: "압정 뿌리기 15: 3개 박음(3턴), 밟으면 게이지 -20", specialDesc: "숨은 압정 45: 흐리게 보이는 지뢰", ability: "가벼움: 이동 0.8배" },
   { cls: Timer, key: 'timer', name: '타이머', role: 'special', badge: '시한폭탄', atk: 4, isNew: true, desc: "째깍 폭탄 45 · 알람 20", basicDesc: "째깍 폭탄 45: 붙어서 상대 턴 끝에 터짐", specialDesc: "알람 20: 상대 다음 턴 30초→15초", ability: "정시 퇴근: 15초 안에 끝내면 다음 턴 게이지 +20" },
   { cls: Whiteout, key: 'whiteout', name: '수정액', role: 'special', badge: '가리기', atk: 2, isNew: true, desc: "화이트 뿌리기 15 · 덧칠 25", basicDesc: "화이트 뿌리기 15: 다음 턴 각도기·힘 화살표 가림", specialDesc: "덧칠 25: 구멍을 흰 지형으로 메우고 가둠", ability: "빨리 마름: 흰 지형 1턴 뒤 단단해짐" },
   { cls: Scanner, key: 'scanner', name: '스캐너', role: 'special', badge: '복사', atk: 2, isNew: true, desc: "스캔 빛 15 · 붙여넣기", basicDesc: "스캔 빛 15: 지형 통과 빔, 상대를 스캔", specialDesc: "붙여넣기: 스캔한 상대 필살기를 한 번 사용", ability: "미리 보기: 스캔한 상대 다음 조준선이 보임" },
-  { cls: Sanitizer, key: 'sanitizer', name: '손소독제', role: 'special', badge: '정화', atk: 2, isNew: true, desc: "소독 분사 20 · 완전 소독", basicDesc: "소독 분사 20: 늪·얼룩·장판·압정 지우기", specialDesc: "완전 소독: 상태 해제 + 2턴 면역 + 체력 15", ability: "끈적 방지: 끈적 피해 -30% · 근접 몸놀림(턱·낮은 벽 넘기, 스킬3 돌격 도약)" },
+  { cls: Sanitizer, key: 'sanitizer', name: '손소독제', role: 'special', badge: '정화', atk: 2, isNew: true, desc: "소독 물방울 17 · 완전 소독", basicDesc: "소독 물방울 17: 포물선으로 던져 넓게 터짐, 떨어진 곳의 늪·얼룩·장판·압정 지우기", specialDesc: "완전 소독: 상태 해제 + 2턴 면역 + 체력 15", ability: "끈적 방지: 끈적 피해 -30%" },
   { cls: Cactus, key: 'cactus', name: '선인장 화분', role: 'special', badge: '회복', atk: 2, isNew: true, desc: "가시 산탄 12×3 · 광합성", basicDesc: "가시 산탄 12×3: 맞으면 1턴 받는 피해 +10%", specialDesc: "광합성: 3턴 턴마다 체력 +15, 그동안 이동 불가", ability: "가시 몸: 근접 공격자에게 10" },
   { cls: Webcam, key: 'webcam', name: '웹캠', role: 'special', badge: '포탑', atk: 3, isNew: true, desc: "줌 샷 25 · 감시 모드", basicDesc: "줌 샷 25: 거의 직선, 화면 확대", specialDesc: "감시 모드: 체력 30 포탑 3턴, 움직이면 자동 사격 15", ability: "녹화: 상대 마지막 궤적 다시 보기" },
   { cls: BubbleWrap, key: 'bubblewrap', name: '에어캡', role: 'special', badge: '보호막', atk: 2, isNew: true, desc: "뽁뽁 폭탄 20 · 에어캡 갑옷", basicDesc: "뽁뽁 폭탄 20: 터질 때 주변 작은 연쇄 폭발", specialDesc: "에어캡 갑옷: 다음 피해 3번 각각 -10, 터질 때 작은 폭발", ability: "완충: 낙하 피해 절반, 맞으면 통통 튐" },
@@ -6207,7 +6212,7 @@ ROSTER.push(
 const ROLE_FILTERS = ["정밀", "폭발", "바람", "지형", "기동", "설치", "방어·회복", "방해"];
 const ROLE_FILTER_DESC = {"정밀": "직선·저격처럼 정확히 노려 맞히는 캐릭터", "폭발": "넓은 폭발·포격·연사로 피해를 많이 주는 캐릭터", "바람": "바람을 바꾸거나 바람을 이용하는 캐릭터", "지형": "지형을 크게 부수거나 쌓거나 바꾸는 캐릭터", "기동": "갈고리·땅굴·활공처럼 특별한 이동 기술이 있는 캐릭터", "설치": "함정·포탑·벽·장판을 깔아 두는 캐릭터", "방어·회복": "막기·반격·회복·상태 해제로 오래 버티는 캐릭터", "방해": "느리게·묶기·가리기 같은 상태 효과로 상대를 괴롭히는 캐릭터"};
 {
-  const TAGS = {"cutter": ["정밀", "지형"], "bookshelf": ["방어·회복", "폭발"], "charger": ["설치", "방해"], "eraser": ["지형", "기동"], "ruler": ["정밀"], "clip": ["방해"], "remover": ["방어·회복"], "scissors": ["정밀"], "stapler": ["정밀", "방해"], "keyboard": ["폭발"], "puncher": ["지형", "폭발"], "pencil": ["정밀"], "rubber": ["폭발"], "printer": ["폭발", "방해"], "glue": ["방해", "설치"], "mouse": ["기동", "정밀"], "binder": ["지형", "설치"], "postit": ["설치", "기동"], "tape": ["방해", "방어·회복"], "calc": ["폭발"], "stamp": ["방어·회복", "지형"], "compass": ["지형", "방해"], "pen": ["기동"], "umbrella": ["방어·회복", "기동"], "extinguisher": ["기동", "방해"], "sharpener": ["기동", "지형"], "idcard": ["기동", "설치"], "bizcard": ["바람", "정밀"], "globe": ["바람", "폭발"], "clearfile": ["정밀", "방어·회복"], "desklamp": ["방해", "정밀"], "phone": ["방해"], "magnet": ["정밀", "방어·회복"], "magnifier": ["폭발", "방해"], "fan": ["바람", "방해"], "pushpin": ["설치", "방해"], "timer": ["폭발", "방해"], "whiteout": ["방해", "지형"], "scanner": ["정밀"], "sanitizer": ["방어·회복"], "cactus": ["방어·회복"], "webcam": ["설치", "정밀"], "bubblewrap": ["방어·회복", "폭발"], "labeler": ["방해", "정밀"]};
+  const TAGS = {"cutter": ["정밀", "지형"], "bookshelf": ["방어·회복", "폭발"], "charger": ["설치", "방해"], "eraser": ["지형", "기동"], "ruler": ["정밀"], "clip": ["방해"], "remover": ["방어·회복"], "scissors": ["정밀"], "stapler": ["정밀", "방해"], "keyboard": ["폭발"], "puncher": ["지형", "폭발"], "pencil": ["정밀"], "rubber": ["폭발"], "printer": ["폭발", "방해"], "glue": ["방해", "설치"], "mouse": ["기동", "정밀"], "binder": ["지형", "설치"], "postit": ["설치", "기동"], "tape": ["방해", "방어·회복"], "calc": ["폭발"], "stamp": ["방어·회복", "지형"], "compass": ["지형", "방해"], "pen": ["기동"], "umbrella": ["방어·회복", "기동"], "extinguisher": ["기동", "방해"], "sharpener": ["기동", "지형"], "idcard": ["기동", "설치"], "bizcard": ["바람", "정밀"], "globe": ["바람", "폭발"], "clearfile": ["정밀", "방어·회복"], "desklamp": ["방해", "정밀"], "phone": ["방해"], "magnet": ["정밀", "방어·회복"], "magnifier": ["폭발", "방해"], "fan": ["바람", "방해"], "pushpin": ["설치", "방해"], "timer": ["폭발", "방해"], "whiteout": ["방해", "지형"], "scanner": ["정밀"], "sanitizer": ["방어·회복", "폭발"], "cactus": ["방어·회복"], "webcam": ["설치", "정밀"], "bubblewrap": ["방어·회복", "폭발"], "labeler": ["방해", "정밀"]};
   const order = { melee: 0, ranged: 1, special: 2 };
   ROSTER.forEach(e => { e.tags = TAGS[e.key] ?? []; });
   ROSTER.sort((a, b) => order[a.role] - order[b.role]); // 분류끼리 모으기 (분류 안 순서는 그대로)
@@ -6292,7 +6297,7 @@ class WallBreaker extends Weapon {
 /** 근접형 공통 규칙과 벽 부수기를 붙이는 곳 (캐릭터 클래스 키 → 첫 스킬을 감쌈) */
 class MeleeKit {
   /** 원거리 공격 수단이 없는 특수 캐릭터 (첫 스킬이 몸 가까이만 닿음) */
-  static NO_RANGE_SPECIAL = ['fan', 'sanitizer'];
+  static NO_RANGE_SPECIAL = [];   // 2026-12-10: 선풍기·손소독제를 원거리 특수로 바꿔 비움
   /** 이미 첫 스킬이 지형을 크게 뚫는 캐릭터 (드릴 돌진) */
   static ALREADY_DIGS = [];   // 2026-12-09: 연필깎이도 벽 부수기를 붙임 (금속까지 뚫게)
   static apply(roster) {
@@ -6440,7 +6445,7 @@ class SkillGuide {
     '끌어당기기': { k: '붙은 상대 끌어오기', d: '-', r: '붙은 상대', w: '-', fx: ['테이프에 붙은 상대만 끌어옴'] },
     '숫자 탄': { k: '포물선 탄', d: '10~50 (머리 위에 미리 보임)', r: '포물선, 궤적 끝까지 보임', w: '보통', fx: ['숫자가 클수록 폭발도 큼', '쏠 때마다 다음 숫자를 새로 뽑음'] },
     '= 계산': { k: '강화 (나에게)', d: '-', r: '나', w: '-', fx: ['다음 명중 피해 2배'] },
-    '돌풍': { k: '앞 원뿔 바람', d: '15', r: '앞 원뿔 170', w: '없음', fx: ['아주 크게 밀어냄', '날아오는 탄을 꺾음'] },
+    '바람 대포': { k: '조준 탄 (거의 직선)', d: '18', r: '화면 끝까지', w: '없음 (내 바람)', fx: ['맞으면 크게 밀어냄', '중력을 덜 받아 곧게 날아감'] },
     '태풍 모드': { k: '바람 고정 (조준 방향·힘)', d: '-', r: '맵 전체', w: '-', fx: ['2턴 동안 바람을 조준한 방향·세기(1~5)로 고정'], tip: '내 탄은 바람을 안 받아요' },
     '압정 뿌리기': { k: '포물선 탄 + 압정 3개', d: '15', r: '포물선', w: '보통', fx: ['떨어진 곳에 압정 3개 (3턴): 밟으면 게이지 -20'] },
     '숨은 압정': { k: '표식을 던져 지뢰 설치', d: '밟으면 45', r: '표식 포물선', w: '보통', fx: ['상대에게 흐리게만 보이는 함정 (4턴)'] },
@@ -6450,7 +6455,7 @@ class SkillGuide {
     '덧칠': { k: '표식을 던져 흰 지형 칠하기', d: '25', r: '표식 포물선 · 반지름 70', w: '보통', fx: ['구멍을 흰 지형으로 메움', '그 안 상대는 갇힘, 1턴 뒤 단단해짐'] },
     '스캔 빛': { k: '지형을 통과하는 빔', d: '15', r: '700까지 (지형 통과)', w: '없음', fx: ['맞힌 상대의 필살기를 기억함', '스캔한 상대 다음 조준선이 보임'] },
     '붙여넣기': { k: '스캔한 상대 필살기 쓰기', d: '복사한 기술 그대로', r: '복사한 기술 그대로', w: '복사한 기술 그대로', fx: ['먼저 스캔 빛으로 상대를 맞혀야 함', '마지막으로 스캔한 필살기를 씀'] },
-    '소독 분사': { k: '앞 원뿔 분사', d: '20', r: '앞 원뿔 150', w: '없음', fx: ['조금 밀어냄', '닿은 늪·얼룩·장판·압정을 지움'] },
+    '소독 물방울': { k: '포물선 던지기', d: '17 (폭발 반지름 38)', r: '화면 끝까지', w: '받음', fx: ['떨어진 곳 주변의 늪·얼룩·장판·압정을 지움'] },
     '완전 소독': { k: '정화 (나에게)', d: '-', r: '나', w: '-', fx: ['나쁜 상태 모두 해제', '2턴 면역', '체력 +15'] },
     '가시 산탄': { k: '세 갈래 산탄', d: '한 개 12 × 3 (최대 36)', r: '포물선', w: '약함 (0.5배)', fx: ['맞은 상대 1턴 받는 피해 +10%'] },
     '광합성': { k: '회복 (나에게)', d: '-', r: '나', w: '-', fx: ['3턴 동안 턴마다 체력 +15', '그동안 이동 불가'] },
