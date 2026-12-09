@@ -321,6 +321,18 @@
 #select.lay-compact .sdetail .go { white-space: nowrap; font-size: clamp(13px, 2.4vw, 16px); padding: 0 10px; }
 #select.lay-compact .tNew, #select.lay-compact .tEasy, #select.lay-compact .tP { top: 3px; font-size: 10px; padding: 1px 5px; }
 
+  /* 컴퓨터와 대전 (2026-12-09) */
+  .smode { min-height: 40px; border-radius: 20px; padding: 0 12px; font-weight: 800; font-size: 14px; background: var(--panel2); white-space: nowrap; }
+  .smode.on { background: #6c4bd8; color: #fff; }
+  #select.lay-compact .smode { min-height: 34px; font-size: 13px; padding: 0 10px; }
+  .ailist { display: flex; flex-direction: column; gap: 8px; }
+  .ailv { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 60px; border-radius: 14px; padding: 8px 12px; background: var(--panel2); border: 2px solid transparent; }
+  .ailv .ic { font-size: 28px; }
+  .ailv b { display: block; font-size: 17px; }
+  .ailv small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; font-weight: 400; }
+  .ailv.on { border-color: #8f74ff; background: #2b2550; }
+  .ailv.legend b { color: #ffd84d; }
+
 /* ---- 전체화면 게임 화면 (2026-12-07) ----
    게임판(판정 1280×640)은 화면에 꽉 맞추고, 남는 가장자리는 #bleed가 맵 가장자리를 늘려 채움.
    정보·버튼은 게임판 위에 얹는 작은 카드(#hud)로: 위 모서리 = 두 사람, 위 가운데 = 차례 알약, 오른쪽 아래 = 스킬·발사 */
@@ -594,6 +606,7 @@
     <div class="stop">
       <button class="sicon" data-sback aria-label="뒤로">←</button>
       <h2 class="sttl" id="selTitle">플레이어 1, 캐릭터를 고르세요</h2>
+      <button class="smode" id="sai" aria-label="컴퓨터와 대전">🤖 컴퓨터</button>
       <button class="sicon" data-sgear aria-label="설정">⚙</button>
     </div>
     <div class="spicks" id="spicks"></div>
@@ -644,6 +657,13 @@
       <p class="onote" id="onlMsg"></p>
     </div>
     <button class="sbtn" id="onlClose">닫기</button>
+  </div></div>
+  <div class="smodal hidden" id="aimodal"><div class="sbox onl">
+    <h3>🤖 컴퓨터와 대전</h3>
+    <p class="onote">혼자서 컴퓨터와 겨뤄요. 내 캐릭터 → 컴퓨터 캐릭터 → 맵 순서로 골라요.</p>
+    <div class="ailist" id="ailist"></div>
+    <button class="sbtn" id="aiOff">👥 사람끼리 대전으로</button>
+    <button class="sbtn" id="aiClose">닫기</button>
   </div></div>
   <div class="smodal hidden" id="smodal"><div class="sbox">
     <h3>설정</h3>
@@ -7054,12 +7074,622 @@ class OnlineLobby {
     };
   }
 }
+/* ================= 2026-12-09 컴퓨터 상대 (혼자 하기) =================
+   - AiLevel     : 난이도 4단계(쉬움·보통·어려움·전설) 수치 표. 실력 차이는 전부 이 표에서 나옴
+   - SkillProbe  : 대전 전에 '연습 판'(보이지 않는 작은 게임)에서 자기 스킬을 거리별로 시험해
+                   사거리·피해·탄 궤적(속도·중력·바람 영향)을 스스로 알아냄 → 44종 92스킬을 따로 코딩하지 않음
+   - SkillBook   : 한 캐릭터의 스킬 3칸 시험 결과 (상대별로 한 번만 만들고 기억)
+   - ShotSolver  : 바람·지형을 넣어 궤적을 계산해 각도·힘을 찾음
+   - MoveStrategy(추상) → ApproachMove(다가가기) · KiteMove(거리 벌리기) · HoldMove(제자리) : 움직임 부품
+   - AiPilot     : 한 턴을 프레임마다 진행 (생각 → 이동 → 조준을 보여 줌 → 발사 → 콤보 → 다음 발사/턴 끝)
+   - AiMatch     : 앱 루프에 붙는 진행기 (NetMatch와 같은 step(dt, input) 모양)
+   조작은 모두 Game.runCommands(사람·온라인과 같은 명령)로 해서 규칙을 우회하지 않는다. */
+
+/** 난이도 표 */
+class AiLevel {
+  static LIST = [
+    { id: 'easy',   name: '쉬움',   icon: '🙂', desc: '조준이 많이 흔들리고 바람을 못 읽어요. 한 턴에 한 번만 공격',
+      aimNoise: 12, powerNoise: 0.18, wind: 0, think: 1.1, aimShow: 1.0, keyGap: 0.6, combo: 0.4, maxShots: 1, smart: false, specialP: 0.25, leap: false, dig: false, kite: false, learn: 0, refine: false, walkLimit: 180 },
+    { id: 'normal', name: '보통',   icon: '😐', desc: '바람을 반쯤 읽고, 막히면 점프해서 다가와요. 한 턴 두 번까지',
+      aimNoise: 6, powerNoise: 0.09, wind: 0.5, think: 0.9, aimShow: 0.8, keyGap: 0.45, combo: 0.7, maxShots: 2, smart: false, specialP: 0.5, leap: false, dig: true, kite: false, learn: 0.3, refine: false, walkLimit: 360 },
+    { id: 'hard',   name: '어려움', icon: '😠', desc: '바람·지형을 계산하고, 벽 부수기·돌격 도약을 써요. 스킬을 골라 써요',
+      aimNoise: 2.2, powerNoise: 0.04, wind: 1, think: 0.7, aimShow: 0.6, keyGap: 0.32, combo: 0.9, maxShots: 3, smart: true, specialP: 0.6, leap: true, dig: true, kite: false, learn: 0.8, refine: true, walkLimit: 480 },
+    { id: 'legend', name: '전설',   icon: '👑', desc: '거의 빗나가지 않아요. 근접형에게선 물러나며 쏘고, 게이지를 끝까지 써요',
+      aimNoise: 0.3, powerNoise: 0.006, wind: 1, think: 0.55, aimShow: 0.5, keyGap: 0.22, combo: 1, maxShots: 4, smart: true, specialP: 0.7, leap: true, dig: true, kite: true, learn: 1, refine: true, walkLimit: 560 },
+  ];
+  static find(id) { return AiLevel.LIST.find(l => l.id === id) ?? AiLevel.LIST[1]; }
+}
+
+/** 스킬 칸 → 무기 */
+const aiWeaponOf = (c, slot) => slot === 'special' ? c.specialWeapon : slot === 'utility' ? c.utilityWeapon : c.basicWeapon;
+/** 정규분포에 가까운 흔들림 (-1~1 근처) */
+const aiJitter = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+
+/** 한 스킬의 시험 결과 */
+class SkillProfile {
+  /** kind: 'shot'(탄이 날아감) · 'direct'(곧게 가거나 지형을 뚫는 탄: 바로 겨눔) · 'instant'(바로 닿음: 베기·광선·자기 강화…) */
+  constructor(slot, cost, name) {
+    this.slot = slot; this.cost = cost; this.name = name;
+    this.kind = 'instant'; this.launch = null; this.samples = []; this.heal = 0;
+  }
+  /** 거리 d에서 기대 피해 (시험한 거리 중 d 이상인 가장 가까운 곳의 값: 조심스럽게 셈) */
+  damageAt(d) {
+    const s = this.samples.find(x => x.d >= d);
+    return s ? s.dmg : 0;
+  }
+  /** 가장 큰 피해 */
+  get peak() { return this.samples.reduce((m, s) => Math.max(m, s.dmg), 0); }
+  /** 피해가 나는 가장 먼 거리 */
+  get reach() { return this.samples.filter(s => s.dmg > 0).reduce((m, s) => Math.max(m, s.d), 0); }
+  get harmful() { return this.peak > 0; }
+  /** 탄 궤적이 실제와 맞는가 (탄 시험이 됐는가) */
+  get aimable() { return this.kind === 'shot' && !!this.launch; }
+}
+
+/** 탄 궤적 계산 (Projectile.update와 같은 방식: 한 프레임 4번 나눠 움직임) */
+class ShotSolver {
+  /** 발사 후 궤적을 따라가 어디에 닿는지 */
+  static trace(g, a, o, L, angle, power, windK) {
+    const dir = Math.cos(angle) >= 0 ? 1 : -1, ang = angle + L.dAng * dir, sp = Math.max(0.5, L.s * power + L.c);
+    let vx = Math.cos(ang) * sp, vy = -Math.sin(ang) * sp;
+    const [mx, my] = Weapon.muzzle(a);
+    let x = mx + L.ox * dir, y = my + L.oy;
+    const wind = a.ignoresWind() ? 0 : g.wind.accel(L.windFactor) * windK, grav = L.gravity * g.gravityFactor;
+    const tx = o.x, ty = o.centerY, hitR = o.bodyRadius + L.radius;
+    let md = 1e9;
+    for (let f = 0; f < 320; f++) for (let s = 0; s < 4; s++) {
+      vx += wind / 4; vy += grav / 4; x += vx / 4; y += vy / 4;
+      if (x < -300 || x > W + 300 || y > H + 60) return { miss: md + 60, x, y, out: true };
+      const d = Math.hypot(x - tx, y - ty);
+      if (d < md) md = d;
+      if (d < hitR) return { miss: 0, x, y, direct: true, f };
+      if (f > 12 && Math.hypot(x - a.x, y - a.centerY) < a.bodyRadius + L.radius) return { miss: Math.hypot(x - tx, y - ty), x, y, self: true };
+      if (g.solidAt(x, y)) return { miss: Math.hypot(x - tx, y - ty), x, y, f };
+    }
+    return { miss: md, x, y, f: 320 };
+  }
+  /** 맞을 정도 0~1 (바로 맞으면 1, 폭발 범위 끝이면 0) */
+  static hitFactor(r, L, o) {
+    if (r.direct) return 1;
+    if (r.out) return 0;
+    return clamp(1 - r.miss / (L.blast + o.bodyRadius * 0.9), 0, 1) * 0.85;
+  }
+  /** 내 폭발에 내가 맞을 정도 0~1 */
+  static selfFactor(r, L, a) {
+    if (r.out) return 0;
+    if (r.self) return 1;
+    const d = Math.hypot(r.x - a.x, r.y - a.centerY);
+    return clamp(1 - d / (L.blast + a.bodyRadius), 0, 1);
+  }
+  /** 가장 좋은 각도·힘 찾기. aimAt = 목표 위치 보정(학습), refine = 더 촘촘히 */
+  static solve(g, a, o, L, { windK = 1, refine = false, shift = 0 } = {}) {
+    const dir = o.x + shift >= a.x ? 1 : -1;
+    const tgt = { x: o.x + shift, centerY: o.centerY, bodyRadius: o.bodyRadius };
+    let best = null;
+    const tryOne = (deg, p) => {
+      const ang = dir > 0 ? deg * Math.PI / 180 : Math.PI - deg * Math.PI / 180;
+      const r = ShotSolver.trace(g, a, tgt, L, ang, p, windK);
+      // 빨리 닿는 길을 고름 (바람·기믹 영향이 적음)
+      const score = r.miss + ShotSolver.selfFactor(r, L, a) * 400 + (r.direct ? -20 : 0) + (r.f ?? 0) * 0.04;
+      if (!best || score < best.score) best = { score, ang, p, deg, r };
+    };
+    for (let deg = -50; deg <= 86; deg += 3) for (let p = 0.2; p <= 1.001; p += 0.05) tryOne(deg, p);
+    if (refine && best) {
+      const { deg, p } = best;
+      for (let dd = -3; dd <= 3; dd += 0.5) for (let dp = -0.05; dp <= 0.051; dp += 0.0125) tryOne(deg + dd, clamp(p + dp, 0.08, 1));
+    }
+    return best;
+  }
+}
+
+/** 보이지 않는 연습 판에서 스킬 시험하기 */
+class SkillProbe {
+  static DIST = [80, 110, 150, 220, 330, 480, 680];
+  /** 평평한 연습 맵 (부서지는 바닥 + 아래 금속) */
+  static #map(x0, x1) {
+    const base = MAPS[0];
+    return { id: 'probe', name: '연습', theme: base.theme, spawns: [x0, x1], alternateSides: false, fallRule: base.fallRule,
+      paint(p) { p.rect('paint', 0, 470, W, 110, '#8b5e3c'); p.rect('metal', 0, 580, W, 30, '#9aa4b2'); },
+      hazards: () => [], zones: () => [] };
+  }
+  static #canvas = null;
+  static #game(picks, x0, x1) {
+    SkillProbe.#canvas ??= Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const g = new Game(SkillProbe.#canvas, picks, { map: SkillProbe.#map(x0, x1), handoff: false });
+    g.wind.lock(0, 99);
+    return g;
+  }
+  /** 탄이 날아가는 동안·콤보를 끝까지 진행 */
+  static #settle(g, n = 900) {
+    const input = { left: false, right: false, jump: false };
+    for (let i = 0; i < n && (g.busy || g.combo) && !g.over; i++) {
+      const c = g.combo;
+      if (c) g.comboKey(c.keys[c.idx]);
+      g.update(1 / 60, input);
+    }
+  }
+  /** 발사해서 새로 생긴 내 탄의 처음 상태 */
+  static #launchOf(g, a, slot, angle, power) {
+    g.weaponSlot = slot;
+    const before = new Set(g.projectiles), [mx, my] = Weapon.muzzle(a);
+    if (!g.fire(angle, power)) return null;
+    const p = g.projectiles.find(q => !before.has(q) && q.owner === a && Math.hypot(q.vx, q.vy) > 0.5);
+    if (!p) return { none: true };
+    const r = { v: Math.hypot(p.vx, p.vy), ang: Math.atan2(-p.vy, p.vx), ox: p.x - mx, oy: p.y - my,
+      gravity: p.gravity, windFactor: p.noWind ? 0 : p.windFactor, radius: p.radius ?? 5, blast: p.opt?.radius ?? 0, carrier: !!p.carrier };
+    // 진짜로 포물선을 그리는지 확인: 실제로 날려 본 길과 계산한 길 비교 (지형을 뚫는 파동·유도탄 등은 아님)
+    let x = p.x, y = p.y, vx = p.vx, vy = p.vy, err = 0, n = 0;
+    const input = { left: false, right: false, jump: false };
+    for (let f = 0; f < 70 && !p.dead; f++) {
+      for (let s = 0; s < 4; s++) { vy += r.gravity * g.gravityFactor / 4; x += vx / 4; y += vy / 4; }
+      g.update(1 / 60, input);
+      if (p.dead) break;
+      err += Math.hypot(p.x - x, p.y - y); n++;
+    }
+    r.ballistic = n < 3 || err / n < 12;
+    return r;
+  }
+  /** 한 칸 시험 (generator: 한 단계씩 나눠서 해 화면이 멈추지 않게) */
+  static *profile(cls, foeCls, slot) {
+    const g0 = SkillProbe.#game([cls, foeCls], 300, 1000), a0 = g0.characters[0], w = aiWeaponOf(a0, slot);
+    if (!w) { g0.dispose(); return null; }
+    const prof = new SkillProfile(slot, w.cost, w.name);
+    g0.dispose();
+    // 1) 탄 궤적: 각도·힘 두 번 쏴서 속도 = s × 힘 + c 를 맞춤
+    const shots = [];
+    for (const [deg, p] of [[45, 1], [30, 0.5]]) {
+      const g = SkillProbe.#game([cls, foeCls], 300, 1000), a = g.characters[0];
+      try { const r = SkillProbe.#launchOf(g, a, slot, deg * Math.PI / 180, p); if (r && !r.none) shots.push({ ...r, p, ang0: deg * Math.PI / 180 }); }
+      catch (e) { console.warn('AI 시험 오류', w.name, e); }
+      g.dispose(); yield;
+    }
+    if (shots.length === 2 && !shots[0].carrier && !shots.every(x => x.ballistic)) prof.kind = 'direct';   // 곧게 가거나 지형을 뚫는 탄: 바로 겨눔
+    else if (shots.length === 2 && !shots[0].carrier) {
+      const [A, B] = shots, s = Math.abs(A.p - B.p) > 0.01 ? (A.v - B.v) / (A.p - B.p) : 0, c = A.v - s * A.p;
+      prof.kind = 'shot';
+      prof.launch = { s, c, dAng: A.ang - A.ang0, ox: A.ox, oy: A.oy, gravity: A.gravity, windFactor: A.windFactor, radius: A.radius, blast: A.blast };
+    } else if (shots.length) prof.kind = 'shot';   // 몸이 날아가는 스킬: 궤적은 못 믿지만 날아가긴 함
+    // 2) 거리별 피해: 상대를 d만큼 떨어뜨려 놓고 겨눠서 쏨
+    for (const d of SkillProbe.DIST) {
+      const g = SkillProbe.#game([cls, foeCls], 260, 260 + d), a = g.characters[0], o = g.characters[1];
+      let dmg = 0, self = 0;
+      try {
+        const hp0 = o.hp, me0 = a.hp;
+        let ang = Math.atan2(-(o.centerY - Weapon.muzzle(a)[1]), o.x - a.x), pw = 1;
+        if (prof.aimable) { const b = ShotSolver.solve(g, a, o, prof.launch, { windK: 0, refine: true }); if (b) { ang = b.ang; pw = b.p; } }
+        else if (prof.kind === 'shot') { ang = Math.PI / 4; pw = clamp(Math.sqrt(d / 700), 0.3, 1); }
+        g.weaponSlot = slot;
+        if (!w.blockReason(g, a, ang, pw) && g.fire(ang, pw)) {
+          SkillProbe.#settle(g);
+          dmg = Math.max(0, hp0 - o.hp); self = Math.max(0, me0 - a.hp);
+        }
+      } catch (e) { console.warn('AI 시험 오류', w.name, d, e); }
+      prof.samples.push({ d, dmg, self });
+      g.dispose(); yield;
+    }
+    // 3) 회복 스킬인가: 체력을 깎아 두고 써 봄
+    if (!prof.harmful) {
+      const g = SkillProbe.#game([cls, foeCls], 300, 1000), a = g.characters[0];
+      try {
+        a.takeDamage(40); const h0 = a.hp; g.weaponSlot = slot;
+        if (g.fire(Math.PI / 4, 0.6)) { SkillProbe.#settle(g); prof.heal = Math.max(0, a.hp - h0); }
+      } catch (e) { console.warn('AI 시험 오류', w.name, e); }
+      g.dispose(); yield;
+    }
+    return prof;
+  }
+}
+
+/** 한 캐릭터(상대별)의 스킬 시험 결과 모음 */
+class SkillBook {
+  static #cache = new Map();
+  #profiles;
+  constructor(profiles) { this.#profiles = profiles; }
+  get profiles() { return this.#profiles; }
+  of(slot) { return this.#profiles.find(p => p.slot === slot) ?? null; }
+  get attacks() { return this.#profiles.filter(p => p.harmful && p.name !== '돌격 도약'); }
+  /** 주로 쓰는 공격의 사거리 (짧으면 다가가야 함) */
+  get mainReach() { const b = this.of('basic'); return b?.harmful ? (b.aimable ? 9999 : b.reach) : Math.max(0, ...this.attacks.map(p => p.aimable ? 9999 : p.reach)); }
+  /** 시험(generator). 다 끝나면 SkillBook을 돌려줌 */
+  static *build(cls, foeCls) {
+    const key = `${cls.name}|${foeCls.name}`;
+    if (SkillBook.#cache.has(key)) return SkillBook.#cache.get(key);
+    const list = [];
+    for (const slot of ['basic', 'special', 'utility']) { const p = yield* SkillProbe.profile(cls, foeCls, slot); if (p) list.push(p); }
+    const book = new SkillBook(list);
+    SkillBook.#cache.set(key, book);
+    return book;
+  }
+}
+
+/* ---------- 움직임 부품 ---------- */
+/** 공통 틀: run()은 프레임마다 yield하며 pilot.input을 바꿈 */
+class MoveStrategy {
+  constructor() { if (new.target === MoveStrategy) throw new Error('MoveStrategy는 직접 만들 수 없습니다'); }
+  /** @returns generator */
+  *run(pilot) { throw new Error('run()을 구현하세요'); }
+  get label() { return ''; }
+  /** 한 방향으로 걷기: 막히면 점프 → (허락되면) 돌격 도약 → 벽 부수기. stop(a)이 참이면 멈춤 */
+  static *walk(pilot, dir, { frames, keep, stop, allowDig = true }) {
+    const { g, a, level } = pilot, input = pilot.input;
+    let lastX = a.x, lastY = a.y, stuck = 0, jumps = 0, leaps = 0, dug = false;
+    for (let i = 0; i < frames && pilot.alive; i++) {
+      if (stop(a) || a.gauge <= keep || !a.canMove()) break;   // 테이프·심에 묶이면 걷지 않음 (게이지 아낌)
+      // 낭떠러지 앞이면 멈춤 (도약할 수 있으면 도약 시도)
+      const ahead = a.x + dir * 30;
+      const cliff = a.grounded && g.terrain.groundBelow(ahead, a.y - 20) > a.y + 150;
+      const blocked = cliff || Math.hypot(a.x - lastX, a.y - lastY) < 0.2;
+      if (blocked) stuck++; else stuck = 0;
+      lastX = a.x; lastY = a.y;
+      if (cliff || stuck > 8) {
+        input.left = input.right = false;
+        if (!cliff && jumps < 2 && a.canJump()) { jumps++; stuck = 0; input.jump = true; yield; continue; }
+        if (level.leap && leaps < 2 && (yield* MoveStrategy.#leap(pilot, dir, keep))) { leaps++; jumps = 0; stuck = 0; lastX = a.x; lastY = a.y; continue; }
+        if (allowDig && level.dig && !dug && MoveStrategy.digs(a) && a.gauge >= a.basicWeapon.cost + keep * 0.5) {
+          dug = true; stuck = 0; jumps = 0;
+          yield* pilot.fireSlot('basic', dir > 0 ? 0.12 : Math.PI - 0.12, 1, false);
+          lastX = a.x; lastY = a.y; continue;
+        }
+        break;
+      }
+      const mir = a.controlsMirrored;
+      input.left = (dir < 0) !== mir; input.right = (dir > 0) !== mir;
+      yield;
+    }
+    input.left = input.right = false;
+    yield* pilot.settle();
+  }
+  /** 첫 스킬로 앞 벽을 뚫을 수 있는가 (벽 부수기 또는 원래 뚫는 드릴 돌진) */
+  static digs(a) {
+    return a.basicWeapon instanceof WallBreaker || MeleeKit.ALREADY_DIGS.some(k => a instanceof (ROSTER.find(r => r.key === k)?.cls ?? Boolean));
+  }
+  /** 돌격 도약: 착지점이 상대 쪽으로 40px 넘게 가까워지는 포물선 찾기 */
+  static *#leap(pilot, dir, keep) {
+    const { g, a, o } = pilot, w = a.utilityWeapon;
+    if (!w || w.name !== '돌격 도약' || a.gauge < w.cost + keep || w.blockReason(g, a, 0, 1)) return false;
+    let best = null;
+    for (let deg = 30; deg <= 80; deg += 5) for (let p = 0.35; p <= 1.001; p += 0.08) {
+      const ang = dir > 0 ? deg * Math.PI / 180 : Math.PI - deg * Math.PI / 180;
+      let [vx, vy] = Weapon.velocity(ang, p, w.speed), x = a.x, y = a.y - 3, ok = false;
+      for (let i = 0; i < 300; i++) {
+        vy += G * g.gravityFactor; x += vx; y += vy;
+        if (x < 12 || x > W - 12 || y > H) break;
+        if (g.solidAt(x + dir * a.bodyRadius * 0.5, y - a.bodyHeight / 2)) vx = 0;
+        if (vy > 0 && g.solidAt(x, y + 1)) { ok = true; break; }
+      }
+      if (!ok) continue;
+      const d = Math.abs(o.x - x), prog = Math.abs(o.x - a.x) - d;
+      if (prog < 40) continue;
+      if (!best || d < best.d) best = { d, ang, p };
+    }
+    if (!best) return false;
+    return yield* pilot.fireSlot('utility', best.ang, best.p, false);
+  }
+}
+/** 다가가기: 주 공격 사거리 안까지 */
+class ApproachMove extends MoveStrategy {
+  #reach;
+  constructor(reach) { super(); this.#reach = reach; }
+  get label() { return '다가가는 중'; }
+  *run(pilot) {
+    const { a, o, level } = pilot, want = Math.max(60, this.#reach * 0.75);
+    const dir = o.x > a.x ? 1 : -1;
+    yield* MoveStrategy.walk(pilot, dir, { frames: Math.round(level.walkLimit * 1.4), keep: pilot.attackReserve, stop: c => Math.abs(o.x - c.x) <= want });
+  }
+}
+/** 거리 벌리기: 근접형 상대에게서 물러남 (전설) */
+class KiteMove extends MoveStrategy {
+  #dist;
+  constructor(dist) { super(); this.#dist = dist; }
+  get label() { return '물러나는 중'; }
+  *run(pilot) {
+    const { a, o } = pilot, dir = o.x > a.x ? -1 : 1;
+    const edge = c => (dir < 0 && c.x < 70) || (dir > 0 && c.x > W - 70);
+    yield* MoveStrategy.walk(pilot, dir, { frames: 140, keep: pilot.attackReserve + 10, stop: c => Math.abs(o.x - c.x) >= this.#dist || edge(c), allowDig: false });
+  }
+}
+/** 정한 자리까지 걷기 (맞힐 수 있는 곳) */
+class SpotMove extends MoveStrategy {
+  #x;
+  constructor(x) { super(); this.#x = x; }
+  get label() { return '자리 잡는 중'; }
+  *run(pilot) {
+    const { a } = pilot, dir = this.#x > a.x ? 1 : -1;
+    yield* MoveStrategy.walk(pilot, dir, { frames: 260, keep: pilot.attackReserve, stop: c => (this.#x - c.x) * dir <= 4, allowDig: false });
+  }
+}
+/** 제자리 */
+class HoldMove extends MoveStrategy {
+  *run() {}
+}
+
+/** 한 턴 진행 */
+class AiPilot {
+  input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
+  #it; #book; #shift = new Map(); #banned = new Set();
+  status = '';
+  #trust;
+  constructor(game, side, book, level, trust = new Map()) {
+    this.g = game; this.side = side; this.level = level; this.#book = book; this.#trust = trust;
+    this.turn = game.turns.turnNumber;
+    this.#it = this.#play();
+  }
+  get a() { return this.g.characters[this.side]; }
+  get o() { return this.g.opponentOf(this.a); }
+  /** 아직 내 턴이고 게임이 안 끝났는가 */
+  get alive() { const g = this.g; return !g.over && g.turns.turnNumber === this.turn && g.active === this.a && this.a.alive; }
+  /** 공격 한 번은 남겨 둘 게이지 */
+  get attackReserve() {
+    const atk = this.#book.attacks.filter(p => p.slot !== 'utility');
+    if (!atk.length) return 22;
+    // 똑똑한 난이도: 멀리 쏘는 공격이 있으면 그만큼은 남김 (다가가다 못 닿으면 쏨)
+    const ranged = atk.filter(p => p.aimable);
+    if (this.level.smart && ranged.length && atk.some(p => !p.aimable)) return Math.min(...ranged.map(p => p.cost)) + 2;
+    return Math.min(...atk.map(p => p.cost)) + 2;
+  }
+  get done() { return !this.#it; }
+  /** 한 프레임 진행 */
+  tick() {
+    Object.assign(this.input, { jump: false, face: 0, jumpUp: false });
+    if (!this.#it) return;
+    try { if (this.#it.next().done) this.#it = null; }
+    catch (e) { console.warn('AI 오류', e); this.#it = null; }
+    if (!this.#it) { this.input.left = this.input.right = false; this.status = ''; }
+  }
+  /** 시험용: 0이면 생각·조준 보여 주기 시간을 건너뜀 (자동 대전 측정) */
+  static timeScale = 1;
+  /** 시험용 기록 (배열을 넣으면 쏠 때마다 남김) */
+  static log = null;
+  *#wait(sec) { for (let i = Math.round(sec * 60 * AiPilot.timeScale); i > 0 && this.alive; i--) yield; }
+  /** 탄·콤보·움직임이 끝날 때까지. 새 탄을 따라가 떨어진 곳을 돌려줌 */
+  *settle(track = null) {
+    let last = null;
+    for (let i = 0; i < 1200 && this.alive && (this.g.busy || this.g.combo); i++) {
+      if (track) { const p = this.g.projectiles.find(q => track.has(q)); if (p) last = { x: p.x, y: p.y }; }
+      if (this.g.combo) yield* this.#combo(); else yield;
+    }
+    for (let i = 0; i < 6 && this.alive; i++) yield;
+    return last;
+  }
+  /** 키 콤보: 난이도만큼 맞게 누름 */
+  *#combo() {
+    const g = this.g, L = this.level;
+    yield* this.#wait(L.keyGap * (0.7 + Math.random() * 0.6));
+    const c = g.combo;
+    if (!c || !this.alive) return;
+    const per = Math.pow(L.combo, 1 / c.keys.length), right = c.keys[c.idx];
+    const k = Math.random() < per ? right : Game.COMBO_KEYS.find(x => x !== right);
+    g.runCommands([['key', k]]);
+  }
+  /** 스킬 쓰기 (착신 전환 상태면 각도를 미리 뒤집어 둠). 성공하면 true */
+  *fireSlot(slot, angle, power, show = true) {
+    const g = this.g, a = this.a, w = aiWeaponOf(a, slot);
+    if (g.busy) yield* this.settle();
+    if (!w || a.gauge < w.cost || g.busy || !this.alive) { this.#banned.add(slot); return false; }
+    const ang = a.controlsMirrored ? Math.PI - angle : angle;
+    if (w.blockReason(g, a, angle, power)) { this.#banned.add(slot); return false; }
+    g.weaponSlot = slot;
+    if (show) { g.aimState = [angle, power, 1]; yield* this.#wait(this.level.aimShow); g.aimState = 0; if (!this.alive) return false; }
+    const before = new Set(g.projectiles), gauge0 = a.gauge;
+    g.runCommands([['fire', ang, power, slot]]);
+    if (a.gauge >= gauge0 - 0.01) { this.#banned.add(slot); return false; }
+    const mine = new Set(g.projectiles.filter(p => !before.has(p) && p.owner === a));
+    this.lastLanding = yield* this.settle(mine.size ? mine : null);
+    return true;
+  }
+  /** 이번에 쏠 것 고르기 → { slot, ang, p, exp, prof, r } 또는 null */
+  #plan(shotNo) {
+    const g = this.g, a = this.a, o = this.o, L = this.level;
+    const [mx, my] = Weapon.muzzle(a), dist = Math.hypot(o.x - mx, o.centerY - my);
+    const opts = []; this.why = [];
+    for (const prof of this.#book.attacks) {
+      if (this.#banned.has(prof.slot) || a.gauge < prof.cost) { this.why.push(`${prof.slot}:${this.#banned.has(prof.slot) ? 'ban' : 'gauge'}`); continue; }
+      if (prof.slot === 'utility' && !L.smart) continue;
+      let ang = Math.atan2(-(o.centerY - my), o.x - mx), p = 1, exp = 0, r = null;
+      if (prof.aimable) {
+        const b = ShotSolver.solve(g, a, o, prof.launch, { windK: L.wind, refine: L.refine, shift: this.#shift.get(prof.slot) ?? 0 });
+        if (!b) continue;
+        ang = b.ang; p = b.p; r = b.r;
+        exp = prof.peak * ShotSolver.hitFactor(r, prof.launch, o) - prof.peak * ShotSolver.selfFactor(r, prof.launch, a) * 0.8;
+        if (exp <= 0.5 && !r.self && !r.out && r.miss < 140 && Math.hypot(r.x - a.x, r.y - a.centerY) > 170) exp = 1;   // 빗맞아도 밀치기·튀김을 노림 (내 근처는 안 됨)
+      } else if (prof.kind === 'shot') {
+        // 몸이 날아가는 스킬: 바람 없는 포물선으로 상대 쪽에 떨어지게
+        exp = dist < 520 ? prof.peak * 0.5 : 0;
+        ang = o.x > a.x ? Math.PI / 4 : Math.PI * 3 / 4; p = clamp(Math.sqrt(Math.abs(o.x - a.x) / 700), 0.3, 1);
+      } else {
+        exp = prof.damageAt(dist);
+        // 근접: 조준선이 막히지 않는 각도 찾기
+        if (exp > 0) {
+          const R = Math.max(prof.reach, 60), base = ang;
+          for (let j = 0; j <= 20; j++) { const d = (j % 2 ? -1 : 1) * Math.ceil(j / 2) * 4 * Math.PI / 180; if (meleeTrace(g, a, base + d, R).hit) { ang = base + d; break; } }
+        }
+      }
+      exp *= this.#trust.get(prof.slot) ?? 1;   // 써 보니 생각보다 안 맞던 스킬은 덜 믿음
+      if (exp <= 0.5) { this.why.push(`${prof.slot}:${prof.kind}:${r ? 'miss' + Math.round(r.miss) + (r.self ? 'S' : '') + (r.out ? 'O' : '') : 'reach' + prof.reach + '/d' + Math.round(dist)}`); continue; }
+      if (exp >= o.hp) exp += 40;                           // 끝낼 수 있으면 우선
+      opts.push({ slot: prof.slot, ang, p, exp, prof, r, eff: exp / Math.max(10, prof.cost) });
+    }
+    if (!opts.length) return null;
+    if (L.smart) {
+      // 남은 게이지로 몇 번 더 쏠 수 있는지까지 생각: 피해 큰 것 우선, 비슷하면 싼 것
+      opts.sort((x, y) => (y.exp - x.exp) || (x.prof.cost - y.prof.cost));
+      const top = opts[0], cheap = opts.reduce((m, x) => x.eff > m.eff ? x : m, opts[0]);
+      if (top !== cheap && cheap.exp * Math.floor(a.gauge / cheap.prof.cost) > top.exp * 1.25 && top.exp < o.hp) return cheap;
+      return top;
+    }
+    const sp = opts.find(x => x.slot === 'special'), bs = opts.find(x => x.slot === 'basic');
+    if (sp && (!bs || Math.random() < L.specialP)) return sp;
+    return bs ?? opts[0];
+  }
+  /** 맞힐 수 있는 자리 찾기 (어려움·전설): 지금 높이 근처 땅을 좌우로 살펴 탄이 닿는 가장 가까운 곳 */
+  #findSpot() {
+    const g = this.g, a = this.a, o = this.o, shots = this.#book.attacks.filter(p => p.aimable && a.gauge >= p.cost + 8);
+    if (!shots.length) return null;
+    const cands = [];
+    for (let dx = 40; dx <= 320; dx += 40) for (const s of [1, -1]) {
+      const x = a.x + s * dx;
+      if (x < 40 || x > W - 40 || Math.abs(x - o.x) < 120) continue;
+      let y = null;
+      for (let yy = Math.max(0, a.y - 70); yy < a.y + 140; yy += 2) if (!g.solidAt(x, yy - 4) && g.solidAt(x, yy)) { y = yy; break; }
+      if (y === null) continue;
+      cands.push({ x, y, cost: dx + Math.abs(y - a.y) });
+    }
+    cands.sort((p, q) => p.cost - q.cost);
+    for (const c of cands.slice(0, 10)) {
+      const ghost = { x: c.x, y: c.y, bodyScale: a.bodyScale, centerY: c.y - 26 * a.bodyScale, bodyRadius: a.bodyRadius, ignoresWind: () => a.ignoresWind() };
+      for (const p of shots) {
+        const b = ShotSolver.solve(g, ghost, o, p.launch, { windK: this.level.wind });
+        if (b && ShotSolver.hitFactor(b.r, p.launch, o) > 0.3 && ShotSolver.selfFactor(b.r, p.launch, ghost) === 0) return c.x;
+      }
+    }
+    return null;
+  }
+  /** 서든데스 커피가 곧 닿는 높이인가 (앞으로 몇 턴 치) */
+  #flooding(y, turns = 4) {
+    const g = this.g, rate = Math.max(g.sudden.nextRate(g.turns.turnNumber), g.sudden.next(g.turns.turnNumber)?.left <= 1 ? 6 : 0);
+    return rate > 0 && y > H - g.coffeeLevel - rate * turns - 24;
+  }
+  /** 커피를 피할 높은 곳 (가까운 순): 좌우 기둥을 위에서부터 살펴 지금보다 40px 넘게 높은 땅 */
+  #highGround() {
+    const g = this.g, a = this.a, top = (g.map.ceilingY ?? 0) + 60;
+    let best = null;
+    for (let dx = 30; dx <= 420; dx += 30) for (const s of [1, -1]) {
+      const x = a.x + s * dx;
+      if (x < 30 || x > W - 30) continue;
+      for (let y = Math.max(top, a.y - 220); y < a.y - 40; y += 3) {
+        if (!g.solidAt(x, y - 4) && g.solidAt(x, y) && !g.solidAt(x, y - a.bodyHeight)) {
+          if (this.#flooding(y, 6)) break;
+          const cost = dx + (a.y - y) * 0.5;
+          if (!best || cost < best.cost) best = { x, y, cost };
+          break;
+        }
+      }
+    }
+    return best?.x ?? null;
+  }
+  /** 회복 스킬: 체력이 낮으면 씀 */
+  *#maybeHeal() {
+    const a = this.a, L = this.level;
+    const h = this.#book.profiles.find(p => p.heal > 0 && a.gauge >= p.cost && !this.#banned.has(p.slot));
+    if (!h || a.hp > a.maxHp * (L.smart ? 0.45 : 0.3) || Math.random() > (L.smart ? 1 : 0.5)) return false;
+    this.status = '회복';
+    return yield* this.fireSlot(h.slot, Math.PI / 2, 0.5);
+  }
+  /** 움직임 고르기 */
+  #moveFor() {
+    const a = this.a, o = this.o, L = this.level, book = this.#book;
+    const dx = Math.abs(o.x - a.x), reach = book.mainReach;
+    if (reach < 400) return dx > reach * 0.8 ? new ApproachMove(reach) : new HoldMove();
+    const foeMelee = ROSTER.find(r => o instanceof r.cls)?.role === 'melee';
+    if (L.kite && foeMelee && dx < 300) return new KiteMove(360);
+    return new HoldMove();
+  }
+  *#play() {
+    const L = this.level;
+    this.status = '생각 중';
+    yield* this.#wait(L.think * (0.8 + Math.random() * 0.4));
+    if (!this.alive) return;
+    yield* this.#maybeHeal();
+    // 서든데스: 커피가 차오르면 먼저 높은 곳으로 (어려움·전설은 미리, 보통은 급할 때)
+    if ((L.smart && this.#flooding(this.a.y)) || (L.id === 'normal' && this.#flooding(this.a.y, 1.5))) {
+      const hx = this.#highGround();
+      if (hx !== null) { this.status = '높은 곳으로'; yield* new SpotMove(hx).run(this); }
+    }
+    const mv = this.#moveFor();
+    this.status = mv.label;
+    yield* mv.run(this);
+    let shots = 0, moved = 0, fails = 0;
+    while (this.alive && shots < L.maxShots && fails < 4) {
+      this.status = '조준 중';
+      const plan = this.#plan(shots);
+      if (!plan) {
+        AiPilot.log?.push({ t: this.turn, k: ROSTER.find(r => this.a instanceof r.cls)?.key, none: true, d: Math.round(Math.abs(this.o.x - this.a.x)), gauge: Math.round(this.a.gauge), lv: this.level.id, why: this.why.join(' ') });
+        // 맞힐 길이 없음: 조금 다가가서 다시 (두 번까지)
+        if (moved >= 2 || this.a.gauge <= this.attackReserve + 10) break;
+        moved++; this.status = '자리 잡는 중';
+        const spot = L.smart ? this.#findSpot() : null;
+        if (spot !== null) { yield* new SpotMove(spot).run(this); continue; }
+        const dir = this.o.x > this.a.x ? 1 : -1, x0 = this.a.x;
+        yield* MoveStrategy.walk(this, dir, { frames: 110, keep: this.attackReserve, stop: c => Math.abs(c.x - x0) > 120 || Math.abs(this.o.x - c.x) < 90 });
+        continue;
+      }
+      // 실력만큼 흔들기
+      const ang = plan.ang + aiJitter() * L.aimNoise * Math.PI / 180;
+      const p = clamp(plan.p * (1 + aiJitter() * L.powerNoise), 0.08, 1);
+      const hp0 = this.o.hp, me0 = this.a.hp;
+      const ok = yield* this.fireSlot(plan.slot, ang, p);
+      AiPilot.log?.push({ t: this.turn, k: ROSTER.find(r => this.a instanceof r.cls)?.key, slot: plan.slot, kind: plan.prof.kind, exp: Math.round(plan.exp), miss: plan.r ? Math.round(plan.r.miss) : null, d: Math.round(Math.abs(this.o.x - this.a.x)), ok, dmg: hp0 - this.o.hp, self: me0 - this.a.hp, lv: this.level.id });
+      if (!ok) { fails++; yield; continue; }
+      shots++;
+      if (me0 - this.a.hp > 5) this.#banned.add(plan.slot);   // 내가 맞았으면 이번 턴엔 그 스킬 그만
+      if (plan.exp >= 5 && L.learn) {   // 기대만큼 맞았는지 기억 (판이 끝날 때까지)
+        const t = this.#trust.get(plan.slot) ?? 1, got = clamp((hp0 - this.o.hp) / plan.exp, 0, 1.5);
+        this.#trust.set(plan.slot, clamp(t * 0.6 + got * 0.4, 0.15, 1.3));
+      }
+      // 배우기: 떨어진 곳이 예상과 다르면 다음 발은 그만큼 반대로 보정
+      if (L.learn && plan.r && this.lastLanding && !plan.r.direct && this.o.alive) {
+        const err = this.lastLanding.x - plan.r.x;
+        if (Math.abs(err) < 300) this.#shift.set(plan.slot, (this.#shift.get(plan.slot) ?? 0) - err * L.learn * 0.6);
+      }
+      yield* this.#wait(0.25);
+      // 근접형은 상대가 밀려나면 다시 붙음
+      if (this.alive && this.#book.mainReach < 400 && Math.abs(this.o.x - this.a.x) > this.#book.mainReach * 0.8 && this.a.gauge > this.attackReserve + 10) {
+        yield* new ApproachMove(this.#book.mainReach).run(this);
+      }
+    }
+    if (this.alive && L.kite && this.#book.mainReach >= 400) { const k = this.#moveFor(); if (k instanceof KiteMove) { this.status = k.label; yield* k.run(this); } }
+    this.status = '';
+    // 턴 넘기기
+    for (let i = 0; i < 600 && this.alive; i++) {
+      if (!this.g.busy && !this.g.awaitingHandoff && !this.g.combo) { this.g.runCommands([['end']]); break; }
+      yield;
+    }
+  }
+}
+
+/** 컴퓨터 대전 진행기: 앱 루프가 매 프레임 step을 부름 */
+class AiMatch {
+  #game = null; #level; #side; #pilot = null; #book = null; #prep = null; #trust = new Map();
+  static #idle = { left: false, right: false, jump: false, face: 0, jumpUp: false };
+  constructor(levelId, side = 1) { this.#level = AiLevel.find(levelId); this.#side = side; }
+  get level() { return this.#level; }
+  get side() { return this.#side; }
+  get book() { return this.#book; }
+  /** 지금 컴퓨터가 무엇을 하는지 (HUD 글자) */
+  get status() { return this.#pilot?.status ?? ''; }
+  attach(game) {
+    this.#game = game;
+    const a = game.characters[this.#side], o = game.characters[1 - this.#side];
+    this.#prep = SkillBook.build(a.constructor, o.constructor);
+  }
+  /** 스킬 시험을 시간을 나눠 진행 (사람 차례 동안 한 프레임에 몇 ms씩) */
+  #prepare(budgetMs) {
+    if (!this.#prep) return;
+    const t0 = performance.now();
+    do {
+      const r = this.#prep.next();
+      if (r.done) { this.#book = r.value; this.#prep = null; return; }
+    } while (performance.now() - t0 < budgetMs);
+  }
+  step(dt, input) {
+    const g = this.#game;
+    if (!g) return;
+    this.#prepare(this.#book ? 0 : 7);
+    if (g.over || g.turns.current !== this.#side) { this.#pilot = null; g.update(dt, input); return; }
+    if (!this.#book) { this.#prepare(1e9); }
+    if (!this.#pilot || this.#pilot.turn !== g.turns.turnNumber) this.#pilot = new AiPilot(g, this.#side, this.#book, this.#level, this.#trust);
+    this.#pilot.tick();
+    g.update(dt, this.#pilot.input);
+  }
+}
 /* ---------- 고르는 화면: 캐릭터(근접·원거리·특수 탭) → 맵(전부) ----------
    화면은 SelectScreen(추상) 하나를 상속하고, 탭·카드·상세·선택 상태는 부품으로 조립한다. */
 
 /** P1·P2 선택 상태 (밖에서는 pick / undo만) */
 class PickTracker {
   #picks = [null, null]; #turn = 0; #side = null;
+  /** 컴퓨터와 대전이면 난이도(AiLevel 항목), 아니면 null. P2가 컴퓨터 */
+  ai = null;
   get turn() { return this.#turn; }
   get done() { return this.#picks[0] !== null && this.#picks[1] !== null; }
   of(i) { return this.#picks[i]; }
@@ -7262,7 +7892,7 @@ class CharacterSelectScreen extends SelectScreen {
     const a = [c => this.#confirm(c), () => this.#random()];
     this.#detail = LayoutWatcher.side ? new DetailPanel($('sdetail'), ...a) : new DetailSheet($('sdetail'), $('ssheetBg'), ...a);
   }
-  #who() { return `P${this.#tracker.turn + 1}`; }
+  #who() { const ai = this.#tracker.ai; return ai ? (this.#tracker.turn ? '컴퓨터' : '나') : `P${this.#tracker.turn + 1}`; }
   #onTab() {
     const list = this.#filter.list(this.#tabs.current);
     if (this.#sel?.role !== this.#tabs.current || !list.includes(this.#sel)) this.#sel = LayoutWatcher.side ? list[0] ?? null : null;
@@ -7273,13 +7903,16 @@ class CharacterSelectScreen extends SelectScreen {
   #random() { const l = this.#filter.list(this.#tabs.current); if (l.length) this.#select(l[Math.floor(Math.random() * l.length)]); }
   #confirm(c) { this.#detail.close(); this.#tracker.pick(c); this.#flow.afterPick(); }
   #refresh() {
-    const shown = this.#tracker.turn === 1 && $('optReveal').checked ? this.#tracker.of(0) : null;
+    const shown = this.#tracker.turn === 1 && ($('optReveal').checked || this.#tracker.ai) ? this.#tracker.of(0) : null;
     const role = ROLES.find(r => r.id === this.#tabs.current);
     this.#grid.render(this.#filter.list(role.id), this.#sel?.key, shown, `${role.name}에는 '${this.#filter.current}' 캐릭터가 없어요.<br>다른 분류 탭을 보거나 '전체'를 눌러 주세요.`);
     this.#filter.counts(role.id);
     this.el.style.setProperty('--role', ROLES.find(r => r.id === this.#tabs.current).color);
     $('sopen').textContent = this.#sel ? `${this.#sel.name} 자세히 보기` : '카드를 눌러 고르세요';
-    $('selTitle').textContent = this.#tracker.side !== null ? `온라인 P${this.#tracker.turn + 1}, 내 캐릭터를 고르세요` : `플레이어 ${this.#tracker.turn + 1}, 캐릭터를 고르세요`;
+    const ai = this.#tracker.ai;
+    $('selTitle').textContent = this.#tracker.side !== null ? `온라인 P${this.#tracker.turn + 1}, 내 캐릭터를 고르세요`
+      : ai ? (this.#tracker.turn ? `컴퓨터(${ai.icon} ${ai.name}) 캐릭터를 고르세요` : `내 캐릭터를 고르세요 · ${ai.icon} ${ai.name}`)
+      : `플레이어 ${this.#tracker.turn + 1}, 캐릭터를 고르세요`;
     $('selTitle').style.color = this.#tracker.turn ? 'var(--p2)' : 'var(--p1)';
     if (this.#sel && LayoutWatcher.side) this.#detail.show(this.#sel, this.#who());
     else if (!this.#sel && LayoutWatcher.side) this.#detail.clear();
@@ -7331,15 +7964,43 @@ class MapSelectScreen extends SelectScreen {
 function renderPickSlots(tr) {
   const slot = i => {
     const on = tr.side !== null, p = tr.of(i), now = on ? !p : tr.turn === i && !tr.done;
-    const hidden = on ? i !== tr.side : i === 0 && tr.turn === 1 && !$('optReveal').checked;
-    return `<div class="spick p${i + 1} ${now ? 'now' : ''} ${p ? 'done' : ''}"><span class="who">${on ? (i === tr.side ? '나' : '상대') : `P${i + 1}`}</span>${p && !hidden ? `<img src="${SPRITES[p.key]}" alt=""><span class="nm">${p.name}</span>` : `<span class="nm">${p ? '선택 완료 ✓' : now ? '고르는 중' : '대기'}</span>`}</div>`;
+    const hidden = on ? i !== tr.side : i === 0 && tr.turn === 1 && !$('optReveal').checked && !tr.ai;
+    const who = on ? (i === tr.side ? '나' : '상대') : tr.ai ? (i ? `🤖 ${tr.ai.name}` : '나') : `P${i + 1}`;
+    return `<div class="spick p${i + 1} ${now ? 'now' : ''} ${p ? 'done' : ''}"><span class="who">${who}</span>${p && !hidden ? `<img src="${SPRITES[p.key]}" alt=""><span class="nm">${p.name}</span>` : `<span class="nm">${p ? '선택 완료 ✓' : now ? '고르는 중' : '대기'}</span>`}</div>`;
   };
   $('spicks').innerHTML = slot(0) + slot(1);
 }
 
+/** 🤖 컴퓨터와 대전: 난이도 고르기 창 (2026-12-09) */
+class AiModeMenu {
+  #onPick; #current = null;
+  constructor(onPick) {
+    this.#onPick = onPick;
+    $('sai').onclick = () => { tap(); this.#render(); $('aimodal').classList.remove('hidden'); };
+    $('aiClose').onclick = () => $('aimodal').classList.add('hidden');
+    $('aiOff').onclick = () => this.#choose(null);
+  }
+  #render() {
+    $('ailist').innerHTML = AiLevel.LIST.map(l => `<button class="ailv ${l.id} ${this.#current?.id === l.id ? 'on' : ''}" data-ai="${l.id}"><span class="ic">${l.icon}</span><span><b>${l.name}</b><small>${l.desc}</small></span></button>`).join('');
+    $('ailist').querySelectorAll('[data-ai]').forEach(b => b.onclick = () => this.#choose(AiLevel.find(b.dataset.ai)));
+    $('aiOff').classList.toggle('hidden', !this.#current);
+  }
+  #choose(level) {
+    tap(); $('aimodal').classList.add('hidden');
+    this.show(level); this.#onPick(level);
+    try { localStorage.setItem('omw.ai', level?.id ?? ''); } catch { /* 저장소 없음 */ }
+  }
+  /** 버튼 글자 맞추기 */
+  show(level) {
+    this.#current = level;
+    $('sai').textContent = level ? `🤖 ${level.name}` : '🤖 컴퓨터';
+    $('sai').classList.toggle('on', !!level);
+  }
+}
+
 /** 고르는 순서와 뒤로 버튼(안드로이드 뒤로 = 브라우저 history) */
 class SelectFlow {
-  #tracker = new PickTracker(); #char; #map; #cur = null; #onStart; #onLeave; #active = true; #lobby; #session = null;
+  #tracker = new PickTracker(); #char; #map; #cur = null; #onStart; #onLeave; #active = true; #lobby; #session = null; #aiMenu;
   constructor(onStart, onLeave) {
     this.#onStart = onStart; this.#onLeave = onLeave;
     this.#char = new CharacterSelectScreen(this, this.#tracker);
@@ -7352,12 +8013,20 @@ class SelectFlow {
     addEventListener('popstate', () => this.#back());
     try { history.replaceState({ s: 0 }, ''); history.pushState({ s: 1 }, ''); } catch { /* 샌드박스 */ }
     this.#lobby = new OnlineLobby(this);
+    this.#aiMenu = new AiModeMenu(level => this.#setAi(level));
     this.#go(this.#char);
   }
   get lobby() { return this.#lobby; }
+  /** 컴퓨터와 대전 켜기(난이도)·끄기(null). 고르던 캐릭터는 처음부터 */
+  #setAi(level) {
+    if (this.#session) { this.#aiMenu.show(null); return; }   // 온라인 중에는 안 됨
+    this.#tracker.ai = level; this.#tracker.reset();
+    $('shand').classList.add('hidden');
+    this.#go(this.#char);
+  }
   /* --- 온라인 --- */
   enterOnline(s) {
-    this.#session = s;
+    this.#session = s; this.#tracker.ai = null; this.#aiMenu.show(null);
     this.#tracker.online(s.side);
     s.on('pick', m => { s.remotePick = ROSTER.find(c => c.key === m.key) ?? null; this.#tracker.setOther(s.remotePick); this.#onlineReady(); });
     s.on('start', m => this.#startOnline(m));
@@ -7400,7 +8069,7 @@ class SelectFlow {
   afterPick() {
     this.#push();
     if (this.#session) { this.#sendPick(); this.#onlineReady(); return; }
-    if (!this.#tracker.done) { if ($('optHandoff').checked) $('shand').classList.remove('hidden'); this.#go(this.#char); }
+    if (!this.#tracker.done) { if ($('optHandoff').checked && !this.#tracker.ai) $('shand').classList.remove('hidden'); this.#go(this.#char); }
     else this.#go(this.#map);
   }
   start(mapId) {
@@ -7410,7 +8079,7 @@ class SelectFlow {
       s.send(m); this.#startOnline(m); return;
     }
     this.#active = false; this.#push();
-    this.#onStart([this.#tracker.of(0).cls, this.#tracker.of(1).cls], mapId);
+    this.#onStart([this.#tracker.of(0).cls, this.#tracker.of(1).cls], mapId, null, this.#tracker.ai?.id ?? null);
   }
   /** 대전이 끝나 다시 고를 때 */
   reset() {
@@ -7916,6 +8585,8 @@ class WakeLock {
 /** 위 모서리 사람 카드(얼굴·이름·체력·게이지·상태). 칸은 처음에 한 번만 만들고 값이 정수로 바뀔 때만 고침 */
 class PlayerPanel {
   #el; #side; #face; #name; #stat; #hp; #gauge; #fx; #last = '';
+  /** 이름 앞 글자 (컴퓨터 대전이면 '나'·'🤖') */
+  label = null;
   constructor(el, side) {
     this.#el = el; this.#side = side;
     el.innerHTML = `<img class="face" alt=""><div class="tx"><div class="row"><b></b><span></span></div><div class="bar"><i></i></div><div class="bar"><i></i></div><div class="fx"></div></div>`;
@@ -7926,11 +8597,11 @@ class PlayerPanel {
   }
   update(c) {
     const hp = Math.round(c.hp), g = Math.round(c.gauge), fx = [...c.effects, ...c.perkIcons].join(' ');
-    const key = `${c.imageKey}|${c.displayName}|${hp}|${c.maxHp}|${g}|${fx}`;
+    const key = `${this.label}|${c.imageKey}|${c.displayName}|${hp}|${c.maxHp}|${g}|${fx}`;
     if (key === this.#last) return;
     this.#last = key;
     if (this.#face.dataset.k !== c.imageKey) { this.#face.dataset.k = c.imageKey; this.#face.src = SPRITES[c.imageKey] ?? ''; }
-    this.#name.textContent = `P${this.#side + 1} ${c.displayName}`;
+    this.#name.textContent = `${this.label ?? `P${this.#side + 1}`} ${c.displayName}`;
     this.#stat.textContent = `${hp}`;
     this.#el.title = `체력 ${hp}/${c.maxHp} · 게이지 ${g}`;
     this.#fx.textContent = fx;
@@ -7977,7 +8648,7 @@ class GameMenu {
 }
 
 class App {
-  #canvas = $('cv'); #panels = [new PlayerPanel($('p0box'), 0), new PlayerPanel($('p1box'), 1)]; #handoff; #wake = new WakeLock(); #flow; #net = null;
+  #canvas = $('cv'); #panels = [new PlayerPanel($('p0box'), 0), new PlayerPanel($('p1box'), 1)]; #handoff; #wake = new WakeLock(); #flow; #net = null; #ai = null;
   #fitter; #bleed; #menu; #lastTurn = -1; #lastSlot = ''; #portrait = matchMedia('(orientation: portrait)');
   input = { left: false, right: false, jump: false, face: 0, jumpUp: false };
   #dom = new DomWriter();
@@ -7994,7 +8665,7 @@ class App {
     this.#setupOptions();
     this.#menu = new GameMenu(this);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.game) this.#wake.request(); });
-    this.#flow = new SelectFlow((picks, mapId, online) => this.#start(picks, mapId, online), () => this.restart());
+    this.#flow = new SelectFlow((picks, mapId, online, ai) => this.#start(picks, mapId, online, ai), () => this.restart());
     requestAnimationFrame(t => this.#loop(t, t));
   }
   #setupOptions() {
@@ -8035,15 +8706,16 @@ class App {
   }
   releaseInput() { Object.assign(this.input, { left: false, right: false, jump: false, face: 0, jumpUp: false }); }
   confirmHandoff() { this.game?.confirmHandoff(); this.releaseInput(); this.#handoff.sync(this.game); }
-  /** online = { session, seed, matchNo } 이면 온라인 대전 */
-  async #start(picks, mapId, online = null) {
+  /** online = { session, seed, matchNo } 이면 온라인 대전, ai = 난이도 id면 컴퓨터와 대전(컴퓨터가 P2) */
+  async #start(picks, mapId, online = null, ai = null) {
     if ($('optAutoFs').checked) FullscreenController.enter();   // 누른 순간에 요청해야 허락됨
     FullscreenController.iosHint((m, ms) => this.messages.toast(m, ms));
     $('select').classList.add('hidden'); $('over').classList.add('hidden');
     this.releaseInput();
     this.game?.dispose(); this.game = null;
     const net = online ? new NetMatch(online.session) : null;   // 상대 프레임을 바로 받기 시작
-    this.#net = net;
+    this.#net = net; this.#ai = null;
+    const bot = !online && ai ? new AiMatch(ai, 1) : null;
     const createWorld = await this.#createWorld();
     if (this.#net !== net) return;                                 // 기다리는 동안 나감
     const map = MAPS.find(m => m.id === mapId) ?? MAPS[0];
@@ -8051,20 +8723,23 @@ class App {
     if (!online) try { matchNo = +(localStorage.getItem('omw.match') ?? 0) || 0; localStorage.setItem('omw.match', String(matchNo + 1)); } catch { /* 저장소 없음 */ }
     this.game = new Game(this.#canvas, picks, {
       map, matchNo, aimNumbers: $('optAimNum').checked, createWorld,
-      handoff: online ? false : $('optHandoff').checked,
-      seed: online?.seed ?? null, localSide: online ? online.session.side : null,
+      handoff: online || bot ? false : $('optHandoff').checked,
+      seed: online?.seed ?? null, localSide: online ? online.session.side : bot ? 0 : null,
     });
     net?.attach(this.game);
+    if (bot) { bot.attach(this.game); this.#ai = bot; }
+    this.#panels.forEach((p, i) => { p.label = bot ? (i === bot.side ? `🤖${bot.level.name}` : '나') : null; });
     this.#lastTurn = -1;
     if (!STORE.get('omw.helpSeen')) this.#menu.help();
     this.#fitter.fit();
     this.#wake.request();
   }
   get net() { return this.#net; }
+  get ai() { return this.#ai; }
   restart() {
-    this.game?.dispose(); this.game = null; this.#net = null;
+    this.game?.dispose(); this.game = null; this.#net = null; this.#ai = null;
     $('wrap').style.transform = '';
-    $('over').classList.add('hidden');
+    $('over').classList.add('hidden'); $('rotate').classList.add('hidden'); this.#handoff.sync(null);   // 세로 안내·넘기기 화면이 고르는 화면을 덮지 않게
     this.#flow.reset();
   }
   /** 게임 좌표 → 화면(#hud 안) 좌표 */
@@ -8086,7 +8761,8 @@ class App {
     });
     const a = game.active, aim = game.aim, act = game.canAct, mine = game.isMyTurn, t = game.turns;
     const sd = game.sudden.info, color = t.current ? 'var(--p2)' : 'var(--p1)';
-    const who = game.localSide === null ? `P${t.current + 1} ${a.displayName}` : mine ? '내 차례' : this.#net?.waiting ? '상대 차례 · 받는 중' : '상대 차례';
+    const bot = this.#ai, botTxt = bot ? `🤖 ${bot.status || '차례'}` : '';
+    const who = game.localSide === null ? `P${t.current + 1} ${a.displayName}` : mine ? '내 차례' : bot ? botTxt : this.#net?.waiting ? '상대 차례 · 받는 중' : '상대 차례';
     d.text($('turnText'), `${t.round}판 · ${who}${sd ? ' · ' + sd.name : ''}`);
     d.style($('turnText'), 'color', sd?.color ?? color);
     const app = $('app');
@@ -8094,7 +8770,7 @@ class App {
     d.cls(app, 'p0', t.current === 0);
     if (t.turnNumber !== this.#lastTurn && !game.awaitingHandoff) {
       this.#lastTurn = t.turnNumber;
-      this.messages.banner(game.localSide === null ? `P${t.current + 1} ${a.displayName} 차례` : mine ? '내 차례!' : '상대 차례', color);
+      this.messages.banner(game.localSide === null ? `P${t.current + 1} ${a.displayName} 차례` : mine ? '내 차례!' : bot ? `🤖 컴퓨터 ${a.displayName} 차례` : '상대 차례', color);
     }
     this.#roundBar(game);
     const [ox, oy] = game.fx.offset, tf = ox || oy ? `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)` : '';
@@ -8129,7 +8805,7 @@ class App {
     if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; d.className(hint, right ? 'r' : 'l'); this.#place(hint, b.x + (right ? 46 : -46), b.y); }
     if (game.over && $('over').classList.contains('hidden')) {
       const win = game.characters.findIndex(c => c.alive);
-      $('overText').textContent = win < 0 ? '무승부!' : `P${win + 1} ${game.characters[win].displayName} 승리!`;
+      $('overText').textContent = win < 0 ? '무승부!' : bot ? (win === bot.side ? `🤖 컴퓨터(${bot.level.name}) ${game.characters[win].displayName} 승리…` : `🎉 승리! 컴퓨터(${bot.level.name})를 이겼어요`) : `P${win + 1} ${game.characters[win].displayName} 승리!`;
       $('over').classList.remove('hidden');
     }
   }
@@ -8145,7 +8821,7 @@ class App {
   #loop(now, last) {
     const dt = Math.min(0.05, (now - last) / 1000);
     if (this.game) {
-      if (this.#net) this.#net.step(dt, this.input); else this.game.update(dt, this.input);
+      if (this.#net) this.#net.step(dt, this.input); else if (this.#ai) this.#ai.step(dt, this.input); else this.game.update(dt, this.input);
       this.input.jump = false; this.input.jumpUp = false; this.input.face = 0;
       this.game.draw(); this.#updateHud();
       const gl = $('wrap').querySelector('canvas.gl');
