@@ -332,6 +332,10 @@
   .ailv small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; font-weight: 400; }
   .ailv.on { border-color: #8f74ff; background: #2b2550; }
   .ailv.legend b { color: #ffd84d; }
+  /* 가로·넓은 화면은 아래 줄이 없어 위쪽에 🌐 온라인 (2026-12-09), 선택 칸이 🤖·🌐 버튼을 덮지 않게 */
+  .sonl2 { display: none; }
+  #select.lay-compact .sonl2, #select.lay-wide .sonl2 { display: block; }
+  #select.lay-compact .spicks { right: calc(230px + env(safe-area-inset-right, 0px)); }
 
 /* ---- 전체화면 게임 화면 (2026-12-07) ----
    게임판(판정 1280×640)은 화면에 꽉 맞추고, 남는 가장자리는 #bleed가 맵 가장자리를 늘려 채움.
@@ -510,6 +514,15 @@
 @media (orientation: portrait) { #skillInfo { top: calc(var(--t) + 110px); max-height: calc(100% - var(--t) - var(--b) - 210px); } }
 @media (max-height: 430px) { #skillInfo { top: calc(var(--t) + 50px); max-height: calc(100% - var(--t) - var(--b) - 56px); padding: 8px 10px 6px; gap: 4px; } #skillInfo .si-head b { font-size: 16px; } }
 
+/* 확대·축소 (2026-12-09) */
+#hud #zoomPad { top: calc(var(--t) + 52px); left: var(--l); display: flex; flex-direction: column; gap: 6px; }
+#hud #zoomPad button { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; font-weight: 800; color: var(--ink); }
+#hud #zoomPad button.on { background: #6c4bd8d8; color: #fff; }
+#gAi .grow { flex-wrap: wrap; }
+#gAi .gbtn.on { background: #6c4bd8; color: #fff; }
+#gExit { margin-top: 6px; background: #3a2030; color: #ffb3c1; }
+#gmenu .gbox { max-height: 94dvh; overflow: auto; }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1b1d2a">
@@ -524,6 +537,11 @@
   <div id="stage"><canvas id="bleed" aria-hidden="true"></canvas><div id="wrap"><canvas id="cv" width="1280" height="640"></canvas></div></div>
   <div id="hud">
     <button class="hic" id="menuBtn" aria-label="메뉴">☰</button>
+    <div id="zoomPad" role="group" aria-label="확대·축소">
+      <button id="zoomIn" aria-label="확대">＋</button>
+      <button id="zoomFit" aria-label="맵 전체 보기">⤢</button>
+      <button id="zoomOut" aria-label="축소">－</button>
+    </div>
     <div class="pbox" id="p0box"></div>
     <div id="center">
       <div id="ring"><span id="timer">30</span></div>
@@ -564,11 +582,16 @@
     <label><span>왼손 모드 (발사 버튼 왼쪽)</span><input type="checkbox" id="optLefty"></label>
     <label><span>조준할 때 숫자도 보기</span><input type="checkbox" id="optAimNum2"></label>
     <label><span>대전 시작 때 전체 화면</span><input type="checkbox" id="optAutoFs" checked></label>
+    <div id="gAi" class="hidden">
+      <p class="gnote">🤖 컴퓨터 난이도 (바로 바뀌어요)</p>
+      <div class="grow" id="gAiLevels"></div>
+    </div>
     <div class="grow">
       <button class="gbtn" id="gFs">전체 화면</button>
       <button class="gbtn" id="gHelp">조작법</button>
-      <button class="gbtn" id="gQuit">나가기</button>
+      <button class="gbtn" id="gQuit">처음으로</button>
     </div>
+    <button class="gbtn" id="gExit">⏻ 게임 끝내기</button>
     <p class="gnote" id="gNote"></p>
     <button class="gbtn go" id="gClose">닫기</button>
   </div>
@@ -601,11 +624,20 @@
 </div>
 
 
+<div class="overlay hidden" id="quitScreen" role="dialog" aria-modal="true" aria-label="게임 종료">
+  <div class="gbox">
+    <h2>게임을 끝냈어요</h2>
+    <p class="gnote" id="quitNote">이 창(앱)을 닫으면 돼요. 다시 하려면 아래 버튼을 눌러 주세요.</p>
+    <button class="gbtn go" id="quitBack">다시 시작</button>
+  </div>
+</div>
+
 <div class="overlay" id="select">
   <section class="sscreen" id="scrChar">
     <div class="stop">
       <button class="sicon" data-sback aria-label="뒤로">←</button>
       <h2 class="sttl" id="selTitle">플레이어 1, 캐릭터를 고르세요</h2>
+      <button class="sicon sonl2" id="sonline2" aria-label="온라인 대전">🌐</button>
       <button class="smode" id="sai" aria-label="컴퓨터와 대전">🤖 컴퓨터</button>
       <button class="sicon" data-sgear aria-label="설정">⚙</button>
     </div>
@@ -672,6 +704,7 @@
     <label><span>3D 맵 <small id="opt3dState"></small></span><input type="checkbox" id="opt3d" checked></label>
     <label><span>조준할 때 숫자도 보기</span><input type="checkbox" id="optAimNum"></label>
     <button id="fsBtn" class="hidden">전체 화면</button>
+    <button class="sbtn" id="smExit">⏻ 게임 끝내기</button>
     <button class="sbtn go" id="smClose" style="--role:var(--accent)">닫기</button>
   </div></div>
 </div>
@@ -735,7 +768,65 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
 <script>
 'use strict';
-const W = 1280, H = 640, G = 0.25;
+/** W·H = 지금 맵(세계)의 크기 (맵마다 다를 수 있음, 2026-12-09~), VW·VH = 화면 캔버스 크기 (고정) */
+let W = 1280, H = 640;
+const VW = 1280, VH = 640, G = 0.25;
+/** 세계 크기 바꾸기 (Game이 맵을 열 때). with()는 잠깐 다른 크기로 일하고 되돌림 (연습 판·맵 미리보기) */
+class WorldSize {
+  static set([w, h] = [VW, VH]) { W = w; H = h; }
+  static with(size, fn) { const old = [W, H]; WorldSize.set(size); try { return fn(); } finally { WorldSize.set(old); } }
+}
+/** 카메라: 세계의 어느 부분을 얼마나 크게 보여 줄지. 맵이 화면보다 크면 확대·축소·따라가기 (2026-12-09)
+    zoom 1 = 세계 1px이 캔버스 1px. fit = 맵 전체가 들어오는 배율 */
+class View {
+  static MAX = 2;
+  #zoom; #want; #x; #y; #follow = null; #auto = true;
+  constructor() { this.#zoom = this.#want = this.fit; this.#x = W / 2; this.#y = H / 2; }
+  get fit() { return Math.min(VW / W, VH / H); }
+  get min() { return this.fit; }
+  get zoom() { return this.#zoom; }
+  /** 화면에 보이는 세계 범위 */
+  get x0() { return this.#x - VW / 2 / this.#zoom; }
+  get y0() { return this.#y - VH / 2 / this.#zoom; }
+  get x1() { return this.#x + VW / 2 / this.#zoom; }
+  get y1() { return this.#y + VH / 2 / this.#zoom; }
+  /** 기본 배율: 큰 맵은 조금 당겨서 시작 */
+  reset(zoom = null) { this.#want = clamp(zoom ?? (this.fit < 1 ? Math.max(this.fit, 0.75) : 1), this.min, View.MAX); this.#auto = true; }
+  /** 단계 확대(+1)·축소(-1) */
+  step(dir) { this.#want = clamp(this.#want * (dir > 0 ? 1.25 : 0.8), this.min, View.MAX); if (Math.abs(this.#want - this.fit) < 0.02) this.#want = this.fit; this.#auto = true; }
+  /** 손가락 두 개로 벌리기·오므리기 */
+  scaleBy(k) { this.#want = clamp(this.#want * k, this.min, View.MAX); this.#zoom = this.#want; this.#clampCenter(); }
+  /** 전체 보기 ↔ 원래대로 */
+  toggleFit() { if (this.#want > this.fit + 0.01) this.#want = this.fit; else this.reset(); }
+  get isFit() { return this.#want <= this.fit + 0.01; }
+  /** 손으로 화면 옮기기 (캔버스 px). 잠시 따라가기를 멈춤 */
+  pan(dx, dy) { this.#x -= dx / this.#zoom; this.#y -= dy / this.#zoom; this.#auto = false; this.#clampCenter(); }
+  /** 매 프레임: 보고 싶은 점(fx, fy)을 부드럽게 따라감 */
+  update(fx, fy, dt, snap = false) {
+    const k = snap ? 1 : Math.min(1, dt * 4);
+    this.#zoom += (this.#want - this.#zoom) * k;
+    if (Math.abs(this.#want - this.#zoom) < 0.002) this.#zoom = this.#want;
+    if (this.#auto || snap) {
+      const mx = VW / 2 / this.#zoom * 0.45, my = VH / 2 / this.#zoom * 0.4;   // 가운데 근처면 안 움직임 (어지럽지 않게)
+      let tx = this.#x, ty = this.#y;
+      if (fx < tx - mx) tx = fx + mx; else if (fx > tx + mx) tx = fx - mx;
+      if (fy < ty - my) ty = fy + my; else if (fy > ty + my) ty = fy - my;
+      this.#x += (tx - this.#x) * (snap ? 1 : Math.min(1, dt * 3)); this.#y += (ty - this.#y) * (snap ? 1 : Math.min(1, dt * 3));
+    }
+    this.#clampCenter();
+  }
+  /** 따라가기 다시 켜기 (차례가 바뀌거나 탄이 날아갈 때) */
+  resume() { this.#auto = true; }
+  #clampCenter() {
+    const hw = VW / 2 / this.#zoom, hh = VH / 2 / this.#zoom;
+    this.#x = hw * 2 >= W ? W / 2 : clamp(this.#x, hw, W - hw);
+    this.#y = hh * 2 >= H ? H / 2 : clamp(this.#y, hh, H - hh);
+  }
+  /** 2D 캔버스에 세계 좌표로 그리도록 변환 */
+  apply(ctx) { const z = this.#zoom; ctx.setTransform(z, 0, 0, z, -this.x0 * z, -this.y0 * z); }
+  toCanvas(x, y) { return { x: (x - this.x0) * this.#zoom, y: (y - this.y0) * this.#zoom }; }
+  toWorld(cx, cy) { return { x: this.x0 + cx / this.#zoom, y: this.y0 + cy / this.#zoom }; }
+}
 
 /* ---------- 유틸 ---------- */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -805,23 +896,31 @@ class Terrain {
     c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.restore();
     return this.#commit(x - r - 2, y - r - 2, x + r + 2, y + r + 2);
   }
+  /** 금속(안 부서지는 층)까지 뚫기: 근접형 벽 부수기 전용 (2026-12-09) */
+  carveMetal(x, y, r) {
+    const c = this.#metalCtx;
+    c.save(); c.globalCompositeOperation = 'destination-out';
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.restore();
+    return this.#commit(x - r - 2, y - r - 2, x + r + 2, y + r + 2, 'metal');
+  }
   /** 지형 지우기 / 더하기 (연필 다리처럼 맵 기믹이 지형을 바꿀 때) */
   eraseRect(x, y, w, h) { this.#ctx.clearRect(x, y, w, h); return this.#commit(x - 1, y - 1, x + w + 1, y + h + 1); }
   paintRect(x, y, w, h, color) { this.#ctx.fillStyle = color; this.#ctx.fillRect(x, y, w, h); this.#commit(x - 1, y - 1, x + w + 1, y + h + 1); }
   /** 둥근 지형 더하기 (수정액 덧칠) */
   paintCircle(x, y, r, color) { const c = this.#ctx; c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); this.#commit(x - r - 2, y - r - 2, x + r + 2, y + r + 2); }
   /** 바뀐 영역을 다시 읽고 알림. 없어진(부서진) 픽셀 수를 돌려줌 */
-  #commit(ax, ay, bx, by) {
+  #commit(ax, ay, bx, by, layer = 'paint') {
     const x0 = clamp(Math.floor(ax), 0, W), y0 = clamp(Math.floor(ay), 0, H), x1 = clamp(Math.ceil(bx), 0, W), y1 = clamp(Math.ceil(by), 0, H);
     if (x1 <= x0 || y1 <= y0) return 0;
-    const w = x1 - x0, img = this.#ctx.getImageData(x0, y0, w, y1 - y0).data, col = this.#colors.paint;
+    const metal = layer === 'metal', ctx = metal ? this.#metalCtx : this.#ctx, alpha = metal ? this.#metalAlpha : this.#alpha;
+    const w = x1 - x0, img = ctx.getImageData(x0, y0, w, y1 - y0).data, col = this.#colors[layer];
     let removed = 0;
     for (let yy = y0; yy < y1; yy++) {
       const row = (yy - y0) * w;
       for (let xx = 0; xx < w; xx++) {
         const i = yy * W + x0 + xx, a = img[(row + xx) * 4 + 3];
-        if (this.#alpha[i] > 40 && a <= 40) removed++;
-        this.#alpha[i] = a;
+        if (alpha[i] > 40 && a <= 40) removed++;
+        alpha[i] = a;
       }
       col.set(img.subarray(row * 4, (row + w) * 4), (yy * W + x0) * 4);
     }
@@ -2871,9 +2970,10 @@ class Monitor extends Hazard {
     const s = this.#s;
     if (!this.#bsod) return;
     ctx.fillStyle = '#1f5fd6'; ctx.fillRect(s.x, s.y, s.w, s.h);
+    const k = s.w / 256;   // 화면 크기에 맞춰 글자 크기
     ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
-    ctx.font = 'bold 54px sans-serif'; ctx.fillText(':(', s.x + 22, s.y + 72);
-    ctx.font = '15px sans-serif'; ctx.fillText('문제가 발생했습니다.', s.x + 24, s.y + 110); ctx.fillText('바람이 제멋대로 붑니다…', s.x + 24, s.y + 134);
+    ctx.font = `bold ${Math.round(54 * k)}px sans-serif`; ctx.fillText(':(', s.x + 22 * k, s.y + 72 * k);
+    ctx.font = `${Math.max(9, Math.round(15 * k))}px sans-serif`; ctx.fillText('문제가 발생했습니다.', s.x + 24 * k, s.y + 110 * k); ctx.fillText('바람이 제멋대로 붑니다…', s.x + 24 * k, s.y + 134 * k);
   }
 }
 
@@ -3576,8 +3676,9 @@ class PaintedTheme extends Theme {
   build3D(T, scene, d) {
     const res = [], add = Theme.adder(T, scene, res);
     const WALL_Z = -720;
-    add(new T.PlaneGeometry(4400, 2800), new T.MeshLambertMaterial({ color: this.#o.sky }), W / 2, -H / 2 + 200, WALL_Z - 4);
-    add(new T.PlaneGeometry(4400, 1600), new T.MeshLambertMaterial({ color: this.#o.floor }), W / 2, -620, WALL_Z + 800, -Math.PI / 2);
+    // 큰 맵(2026-12-09)도 덮도록 세계 크기에 맞춤. 바닥 판은 맵 맨 아래 높이 (예전 맵은 그대로 -620)
+    add(new T.PlaneGeometry(Math.max(4400, W * 2), Math.max(2800, H * 2.4)), new T.MeshLambertMaterial({ color: this.#o.sky }), W / 2, -H / 2 + 200, WALL_Z - 4);
+    add(new T.PlaneGeometry(Math.max(4400, W * 2), 1600), new T.MeshLambertMaterial({ color: this.#o.floor }), W / 2, -(H - 20), WALL_Z + 800, -Math.PI / 2);
     const tex = Theme.canvasTexture(T, W, H, x => this.#o.paint(x), res);
     const p = ParallaxCamera.placeAt(W / 2, H / 2, WALL_Z, d);
     add(new T.PlaneGeometry(W * p.k * 1.25, H * p.k * 1.25), new T.MeshBasicMaterial({ map: tex, fog: false }), p.x, p.y, WALL_Z);
@@ -3605,6 +3706,17 @@ const THEME_STORAGE = new PaintedTheme({ sky: 0x1c140e, floor: 0x3a2a1c, shadowA
 
 /* ---------- 맵 정의 (데이터) ----------
    맵마다 클래스를 만들지 않고, 지형 그림·시작 위치·기믹·떨어짐 규칙·테마를 데이터로 묶는다. */
+/** 문구 대형 마트 (2026-12-09, 두 배 크기 맵 2560×1280): 매장 벽·조명·통로 간판 */
+const THEME_MART = new PaintedTheme({ sky: 0xf3efe4, floor: 0x8f8a80, lights: { hemiSky: 0xffffff, hemiGround: 0x6a6458, hemi: 1.9, sun: 0xfff4e0, sunI: 1.9, rim: 0xd8ecff, rimI: 0.6 },
+  paint: c => {
+    grad(c, '#f7f1e3', '#e9e0cc');
+    c.fillStyle = '#fffdf6'; for (let x = 80; x < W; x += 320) c.fillRect(x, 40, 200, 18);           // 천장 조명
+    c.fillStyle = '#ffe9a8'; for (let x = 80; x < W; x += 320) c.fillRect(x + 10, 58, 180, 6);
+    c.fillStyle = '#d9cdb4'; c.fillRect(0, 300, W, 10);                                                  // 벽 띠
+    const sign = (x, y, w, text, bg) => { c.fillStyle = bg; c.fillRect(x, y, w, 70); c.fillStyle = '#fff'; c.font = '900 40px sans-serif'; c.textAlign = 'center'; c.fillText(text, x + w / 2, y + 50); };
+    sign(180, 150, 300, '필기구', '#e63946'); sign(1080, 120, 400, '문구 대형 마트', '#3a86ff'); sign(2080, 150, 300, '사무용품', '#2a9d8f');
+    c.fillStyle = '#cfe3f5'; for (const x of [620, 1640]) { c.fillRect(x, 360, 300, 380); c.fillStyle = '#b6d3ee'; c.fillRect(x + 12, 372, 276, 356); c.fillStyle = '#cfe3f5'; }   // 큰 창
+  } });
 const MAPS = [
   {
     id: 'night', name: '야근 사무실', desc: '좌우 대칭 · 커피잔을 깨면 미끄러운 바닥', theme: new NightOfficeTheme(),
@@ -3639,13 +3751,14 @@ const MAPS = [
       for (const pc of DESK_PENCILS) { p.rect('paint', pc.x, 330 - pc.len, pc.w, pc.len, pc.color); p.rect('paint', pc.x, 330 - pc.len, pc.w, 14, '#f4d9b0'); p.rect('paint', pc.x + 3, 330 - pc.len, 4, 5, '#2b2b3a'); }
       // 가운데: 모니터 (부서지지 않음)
       p.rect('metal', 580, 456, 120, 14, '#3d4452'); p.rect('metal', 625, 350, 30, 106, '#4a5160');
-      p.rect('metal', 500, 140, 280, 216, '#2b2f3a'); p.rect('metal', 512, 152, 256, 192, '#22405f'); p.rect('metal', 520, 160, 120, 60, '#2d557d');
-      p.rect('metal', 636, 346, 8, 6, '#6bd17a');
+      // 2026-12-09: 모니터를 반으로 줄여(280×216 → 140×108) 위로 넘겨 쏠 길을 틔움
+      p.rect('metal', 570, 242, 140, 108, '#2b2f3a'); p.rect('metal', 576, 248, 128, 96, '#22405f'); p.rect('metal', 580, 252, 60, 30, '#2d557d');
+      p.rect('metal', 636, 344, 8, 4, '#6bd17a');
       // 오른쪽: 마우스 패드 + 컴퓨터 마우스(엄폐)
       p.rect('paint', 840, 461, 340, 9, '#2f3446'); p.rect('paint', 840, 461, 340, 3, '#4a5070');
       p.rect('paint', 1150, 430, 50, 31, '#dfe7ef'); p.rect('paint', 1156, 424, 38, 8, '#dfe7ef'); p.rect('paint', 1172, 424, 4, 14, '#8d99ae');
     },
-    hazards: () => [new Monitor(512, 152, 256, 192), new PencilHolder({ x: 300, y: 330, w: 64, h: 140 }, DESK_PENCILS)],
+    hazards: () => [new Monitor(576, 248, 128, 96), new PencilHolder({ x: 300, y: 330, w: 64, h: 140 }, DESK_PENCILS)],
     zones: () => [new MousePadZone(1010, 462, 170)],
   },
   {
@@ -3785,6 +3898,36 @@ const MAPS = [
     hazards: () => [new BoxTower(300, 70, 280, 560), new BoxTower(W - 370, 70, 280, 560), new BoxTower(560, 60, 360, 560), new BoxTower(660, 60, 360, 560)],
     zones: () => [],
   },
+  {
+    id: 'mart', name: '문구 대형 마트', size: [2560, 1280],
+    desc: '두 배 크기 맵 · ＋ － ⤢ 버튼(또는 휠)으로 확대·축소 · 높은 진열대, 펜 계단으로 이어진 가운데 계산대, 할인 현수막 · 떨어지면 25',
+    theme: THEME_MART, spawns: [640, 1920], alternateSides: false, fallRule: new FallRespawn(25),
+    paint(p) {
+      // 바닥 (맨 아래는 금속) + 양끝 낮은 벽
+      p.rect('paint', 0, 1100, W, 140, '#b9ad98'); for (let x = 0; x < W; x += 80) p.rect('paint', x, 1100, 78, 6, '#d4c8b2');
+      p.rect('metal', 0, 1240, W, 40, '#8d99ae'); p.mirrorRect('metal', 0, 940, 16, 300, '#8d99ae');
+      // 진열대 (양쪽 거울): 기둥 + 선반 4층 + 상품
+      const goods = ['#e63946', '#4cc9f0', '#ffd166', '#6bd17a', '#8e5cd9', '#f4efe6', '#ff8fab', '#3a86ff'];
+      for (const [x0, flip] of [[120, false], [2040, true]]) {
+        p.rect('paint', x0, 560, 14, 540, '#7a6a55'); p.rect('paint', x0 + 386, 560, 14, 540, '#7a6a55');
+        [560, 740, 920].forEach((y, k) => {
+          p.rect('paint', x0, y, 400, 14, '#a8957a');
+          for (let i = 0; i < 7; i++) { const h = 40 + ((i * 37 + k * 13) % 60), w = 36 + ((i * 17) % 18); p.rect('paint', x0 + 24 + i * 52, y - h, w, h, goods[(i + k * 3 + (flip ? 2 : 0)) % goods.length]); }
+        });
+      }
+      // 펜 진열 계단 (양쪽, 한 칸 24 = 걸어서 오름) → 계산대 위로 이어짐
+      for (let i = 0; i < 7; i++) p.mirrorRect('paint', 760 + i * 52, 1100 - (i + 1) * 24, 370 - i * 52, 24, i % 2 ? '#ffd166' : '#f4a261');
+      // 가운데 계산대 + 계산기 화면(금속)
+      p.rect('paint', 1130, 950, 300, 150, '#5c677d'); p.rect('paint', 1130, 950, 300, 12, '#8d99ae');
+      p.rect('metal', 1250, 870, 64, 50, '#2b2f3a'); p.rect('metal', 1254, 874, 56, 40, '#22405f'); p.rect('metal', 1276, 920, 12, 30, '#4a5160');
+      // 현수막 위 장바구니 (양쪽, 숨을 곳)
+      p.mirrorRect('paint', 1000, 524, 110, 36, '#c0c7d1');
+      // 할인 현수막 (높은 발판)
+      p.rect('paint', 980, 560, 600, 18, '#ff4d6d'); p.rect('paint', 1000, 578, 560, 40, '#ffe066');
+    },
+    hazards: () => [new Monitor(1254, 874, 56, 40)],
+    zones: () => [],
+  },
 ];
 /** 책상 위 맵의 연필 (지형으로 서 있다가 쓰러지면 다리가 됨) */
 const DESK_PENCILS = [
@@ -3914,7 +4057,7 @@ class TerrainMesher {
     그래서 카메라가 움직여도 캐릭터(2D)는 지형 앞면 위에 그대로 서 있고, 입체감만 달라진다. */
 class ParallaxCamera {
   static BASE_Y = -60; // 화면 위쪽에서 내려다봐서 지형 윗면이 보이게
-  #cam; #d; #cx = W / 2; #cy = ParallaxCamera.BASE_Y;
+  #cam; #d; #cx = W / 2; #cy = ParallaxCamera.BASE_Y; #win = null; #last = performance.now();
   constructor(THREE, distance) { this.#cam = new THREE.PerspectiveCamera(30, 2, 20, 6000); this.#d = distance; this.#apply(); }
   get camera() { return this.#cam; }
   get distance() { return this.#d; }
@@ -3928,10 +4071,20 @@ class ParallaxCamera {
     this.#cx += (tx - this.#cx) * Math.min(1, dt * 2.5);
     this.#apply();
   }
+  /** 2D 카메라(View)가 보는 세계 범위를 그대로 화면에 맞춤. 깊이 0 평면은 2D 캔버스와 정확히 겹침 (2026-12-09)
+      렌즈 위치는 보이는 곳 가운데를 천천히 따라가서 입체감이 살짝 움직임 */
+  frame(view, still) {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.#last) / 1000); this.#last = now;
+    const vcx = (view.x0 + view.x1) / 2, tx = still ? vcx : vcx + (W / 2 - vcx) * 0.15;
+    this.#cx += (tx - this.#cx) * Math.min(1, dt * 2.5);
+    this.#cy = -(view.y0 + 60 / view.zoom);   // 화면 위쪽에서 내려다봄 (기본 배율이면 예전과 같음)
+    this.#win = [view.x0, view.y0, view.x1, view.y1];
+    this.#apply();
+  }
   #apply() {
-    const c = this.#cam, n = c.near, k = n / this.#d, cx = this.#cx, cy = this.#cy;
+    const c = this.#cam, n = c.near, k = n / this.#d, cx = this.#cx, cy = this.#cy, [x0, y0, x1, y1] = this.#win ?? [0, 0, W, H];
     c.position.set(cx, cy, this.#d);
-    c.projectionMatrix.makePerspective((0 - cx) * k, (W - cx) * k, (0 - cy) * k, (-H - cy) * k, n, c.far);
+    c.projectionMatrix.makePerspective((x0 - cx) * k, (x1 - cx) * k, (-y0 - cy) * k, (-y1 - cy) * k, n, c.far);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.updateMatrixWorld(true);
   }
@@ -4217,9 +4370,9 @@ class WorldRenderer {
   drawActors(game, ctx) {}
   /** 머리 위 체력 바를 붙일 화면 점(몸 윗부분, 2D 캔버스 좌표). 정수로 맞춰 바가 반 픽셀씩 번지지 않게 함.
       2D는 게임 좌표 그대로, 3D는 카메라로 투영한 판자 위치(아래 ThreeWorldRenderer가 덮어씀) */
-  hudAnchor(ch) { return { x: Math.round(ch.x), y: Math.round(ch.y - ch.bodyHeight) }; }
+  hudAnchor(ch) { const p = ch.game.view.toCanvas(ch.x, ch.y - ch.bodyHeight); return { x: Math.round(p.x), y: Math.round(p.y) }; }
   /** 몸 가운데가 화면에 보이는 점과 배율(게임 1px이 화면 몇 px인가). 범위 원처럼 몸에 붙여 그릴 때 씀 */
-  bodyAnchor(ch) { return { x: ch.x, y: ch.centerY, scale: 1 }; }
+  bodyAnchor(ch) { const v = ch.game.view, p = v.toCanvas(ch.x, ch.centerY); return { x: p.x, y: p.y, scale: v.zoom }; }
   onExplosion(x, y, r, color) {}
   dispose() {}
   motionOf(ch, dt, pose = 1) {
@@ -4535,10 +4688,9 @@ class ThreeWorldRenderer extends WorldRenderer {
   }
   render(game, ctx, props) {
     const now = performance.now(), dt = Math.min(0.1, (now - this.#last) / 1000); this.#last = now;
-    for (const k of this.#dirty) { const [ci, cj] = k.split(':').map(Number); this.#rebuild('paint', ci, cj); }
+    for (const k of this.#dirty) { const [ci, cj] = k.split(':').map(Number); this.#rebuild('paint', ci, cj); this.#rebuild('metal', ci, cj); }
     this.#dirty.clear();
-    const a = game.active, focus = this.#still || game.over || !a?.alive ? W / 2 : a.x;
-    this.#cam.follow(focus, dt);
+    this.#cam.frame(game.view, this.#still);
     this.#actors.sync(game, this, this.theme, dt);
     this.#props.sync(props);
     if (this.#flashLife > 0) { this.#flashLife = Math.max(0, this.#flashLife - dt * 3); this.#flashes.forEach(f => f.intensity = 7 * this.#flashLife); }
@@ -4547,20 +4699,20 @@ class ThreeWorldRenderer extends WorldRenderer {
       gl.clear(); gl.render(this.#scene, cam);
       gl.clearDepth(); gl.render(this.#actors.scene, cam);
     }
-    ctx.clearRect(0, 0, W, H);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, VW, VH); ctx.restore();
     this.theme.drawLabels(ctx);
   }
   /** 판자는 따라오는 카메라로 원근 투영되므로, 2D 좌표 대신 실제로 보이는 머리 위치에 바를 붙임
       (그러지 않으면 카메라가 움직일 때마다 바와 몸이 서로 어긋나 흔들려 보임) */
   hudAnchor(ch) {
     const p = this.#probe.set(ch.x, -(ch.y - ch.bodyHeight), StandeeLayer.Z).project(this.#cam.camera);
-    return { x: Math.round((p.x + 1) / 2 * W), y: Math.round((1 - p.y) / 2 * H) };
+    return { x: Math.round((p.x + 1) / 2 * VW), y: Math.round((1 - p.y) / 2 * VH) };
   }
   bodyAnchor(ch) {
     const cam = this.#cam.camera, p = this.#probe.set(ch.x, -ch.centerY, StandeeLayer.Z).project(cam);
-    const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H;
+    const x = (p.x + 1) / 2 * VW, y = (1 - p.y) / 2 * VH;
     const q = this.#probe.set(ch.x + 100, -ch.centerY, StandeeLayer.Z).project(cam);
-    return { x, y, scale: Math.abs((q.x + 1) / 2 * W - x) / 100 };
+    return { x, y, scale: Math.abs((q.x + 1) / 2 * VW - x) / 100 };
   }
   onExplosion(x, y, r, color) {
     for (const f of this.#flashes) { f.position.set(x, -y, 90); f.color.set(color); f.distance = r * 7; }
@@ -4611,12 +4763,12 @@ class Aim {
    한 판 = P1과 P2가 한 번씩 쏜 것(2턴). Game은 TurnManager가 알려 주는 턴 번호만 넘긴다. */
 const roundOf = turnNumber => Math.floor(turnNumber / 2) + 1;
 
-/** 서든데스: 5·10·15판에 단계가 오르며 바닥이 더 빨리 차오름 */
+/** 서든데스: 6·10·14판에 단계가 오르며 바닥이 차오르고 피해가 커짐(1.3·1.6·2배) */
 class SuddenDeath {
   static STAGES = [
-    { round: 5,  rate: 6,  name: '퇴근 1시간 전', color: '#ffd166', windMin: 0, damage: 1 },
-    { round: 10, rate: 12, name: '퇴근 30분 전',  color: '#ff9f1c', windMin: 2, damage: 1 },
-    { round: 15, rate: 28, name: '퇴근 시간!',    color: '#ff4d4d', windMin: 2, damage: 1.5 },
+    { round: 6,  rate: 4,  name: '퇴근 1시간 전', color: '#ffd166', windMin: 0, damage: 1.3 },
+    { round: 10, rate: 8,  name: '퇴근 30분 전',  color: '#ff9f1c', windMin: 2, damage: 1.6 },
+    { round: 14, rate: 20, name: '퇴근 시간!',    color: '#ff4d4d', windMin: 2, damage: 2 },
   ];
   #stage = 0;
   get stage() { return this.#stage; }
@@ -4630,8 +4782,10 @@ class SuddenDeath {
   /** 다음 턴에 차오를 높이 (경고 점선용) */
   nextRate(turnNumber) {
     const r = roundOf(turnNumber + 1), s = [...SuddenDeath.STAGES].reverse().find(x => r >= x.round);
-    return s?.rate ?? 0;
+    return (s?.rate ?? 0) * SuddenDeath.scale;
   }
+  /** 큰 맵은 높이에 맞춰 빨리 차오름 (2026-12-09) */
+  static get scale() { return H / 640; }
   onTurnBegin(g, turnNumber) {
     const r = roundOf(turnNumber), idx = SuddenDeath.STAGES.findIndex(s => s.round === r);
     if (idx >= 0 && idx + 1 > this.#stage && turnNumber % 2 === 0) {
@@ -4641,7 +4795,7 @@ class SuddenDeath {
       g.fx.shake(10);
     }
     if (this.#stage) {
-      g.coffeeLevel += this.info.rate;
+      g.coffeeLevel += this.info.rate * SuddenDeath.scale;
       if (this.info.windMin) g.wind.atLeast(this.info.windMin);
     }
   }
@@ -4968,7 +5122,8 @@ class Fx {
     ctx.globalAlpha = 1;
   }
   /** 화면 위에 고정되는 것 (배너, 상자 공개, 번쩍임, 도장) */
-  drawScreen(ctx) {
+  drawScreen(ctx, view = null) {
+    const W = VW, H = VH;   // 화면에 고정 (세계 크기와 상관없음)
     if (this.#flash > 0) { ctx.globalAlpha = this.#flash; ctx.fillStyle = this.#flashColor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     const b = this.#banner;
     if (b) {
@@ -4984,7 +5139,8 @@ class Fx {
     if (r) {
       const age = r.max - r.life, pop = age < 10 ? 0.3 + age / 10 * 0.9 : Math.max(1, 1.2 - (age - 10) / 20);
       ctx.globalAlpha = clamp(r.life / 20, 0, 1);
-      const x = clamp(r.x, 160, W - 160), y = clamp(r.y - 60, 120, H - 60);
+      const at = view ? view.toCanvas(r.x, r.y) : r;
+      const x = clamp(at.x, 160, W - 160), y = clamp(at.y - 60, 120, H - 60);
       ctx.fillStyle = '#0f1222e6'; ctx.beginPath(); ctx.roundRect(x - 150, y - 70, 300, 120, 18); ctx.fill();
       ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3; ctx.stroke();
       ctx.textAlign = 'center'; ctx.font = `${Math.round(56 * pop)}px sans-serif`; ctx.fillText(r.icon, x, y - 10);
@@ -6067,7 +6223,7 @@ const ROLE_FILTER_DESC = {"정밀": "직선·저격처럼 정확히 노려 맞�
 
 /** 다른 무기를 감싸 '쓰기 전에 앞 지형 뚫기'를 더하는 무기. 이름·게이지·조준은 안쪽 무기를 그대로 따름 */
 class WallBreaker extends Weapon {
-  static NOTE = '벽 부수기: 조준한 쪽 앞 지형을 몸이 지나갈 만큼 뚫음 (금속 벽은 못 뚫음)';
+  static NOTE = '벽 부수기: 조준한 쪽 앞 지형을 몸이 지나갈 만큼 뚫음 (금속 벽·기둥도 뚫음, 발밑 바닥과 맵 끝 벽은 그대로)';
   #inner; #reach;
   constructor(inner, reach = 130) { super(); this.#inner = inner; this.#reach = reach; }
   get inner() { return this.#inner; }
@@ -6097,14 +6253,16 @@ class WallBreaker extends Weapon {
     this.#inner.preview(ctx, g, o, aim);
   }
   static #radius(o) { return 24 * o.bodyScale; }
-  /** 뚫을 길: 금속 벽이나 다른 캐릭터 앞에서 멈춤 */
+  /** 금속도 뚫을 수 있는 곳인가: 발보다 위, 맵 양끝 벽은 아님 (2026-12-09: 근접형은 모든 벽을 부숨) */
+  static #metalOk(o, px, py) { return py < o.y - 6 && px > 46 && px < W - 46; }
+  /** 뚫을 길: 못 뚫는 금속(바닥·맵 끝)이나 다른 캐릭터 앞에서 멈춤 */
   static #path(g, o, a, R) {
     const [x0, y0] = Weapon.muzzle(o), ux = Math.cos(a), uy = -Math.sin(a);
     let len = 0;
     for (let d = 12; d <= R; d += 6) {
       const px = x0 + ux * d, py = y0 + uy * d;
       if (px < 0 || px >= W || py < 0 || py >= H) break;
-      if (g.terrain.layerSolidAt('metal', px, py)) break;
+      if (g.terrain.layerSolidAt('metal', px, py) && !WallBreaker.#metalOk(o, px, py)) break;
       if (g.characters.some(c => c !== o && c.alive && c.hitTest(px, py, 2))) break;
       len = d;
     }
@@ -6114,7 +6272,12 @@ class WallBreaker extends Weapon {
   static dig(g, o, a, R) {
     const t = WallBreaker.#path(g, o, a, R), r = WallBreaker.#radius(o);
     let removed = 0;
-    for (let d = 14; d <= t.len; d += 8) removed += g.terrain.carve(t.x0 + t.ux * d, t.y0 + t.uy * d, r);
+    for (let d = 14; d <= t.len; d += 8) {
+      const px = t.x0 + t.ux * d, py = t.y0 + t.uy * d;
+      removed += g.terrain.carve(px, py, r);
+      // 금속은 발보다 위 부분만 (원이 발밑 바닥을 깎지 않게 반지름을 줄임)
+      if (WallBreaker.#metalOk(o, px, py)) removed += g.terrain.carveMetal(px, py, Math.max(4, Math.min(r, o.y - 6 - py)));
+    }
     if (removed > 30) {
       const ex = t.x0 + t.ux * t.len, ey = t.y0 + t.uy * t.len;
       g.hazards.forEach(h => h.onExplosion(g, ex, ey, r * 0.6));
@@ -6131,7 +6294,7 @@ class MeleeKit {
   /** 원거리 공격 수단이 없는 특수 캐릭터 (첫 스킬이 몸 가까이만 닿음) */
   static NO_RANGE_SPECIAL = ['fan', 'sanitizer'];
   /** 이미 첫 스킬이 지형을 크게 뚫는 캐릭터 (드릴 돌진) */
-  static ALREADY_DIGS = ['sharpener'];
+  static ALREADY_DIGS = [];   // 2026-12-09: 연필깎이도 벽 부수기를 붙임 (금속까지 뚫게)
   static apply(roster) {
     for (const r of roster) {
       const wants = r.role === 'melee' || MeleeKit.NO_RANGE_SPECIAL.includes(r.key);
@@ -6368,6 +6531,9 @@ class Game {
   #lastAim = [{ angle: Math.PI / 4, power: 0.6 }, { angle: Math.PI * 3 / 4, power: 0.6 }];
   constructor(canvas, picks, { map = MAPS[0], matchNo = 0, handoff = true, aimNumbers = false, seed = null, localSide = null, createWorld = (t, th) => new FlatWorldRenderer(t, th) } = {}) {
     if (seed !== null) Rng.seed(seed);
+    WorldSize.set(map.size);   // 큰 맵은 세계가 화면보다 큼 (2026-12-09)
+    /** 카메라 (확대·축소·따라가기) */
+    this.view = new View(); this.view.reset();
     /** 온라인 대전에서 이 기기가 맡은 쪽 (0·1). 한 기기 대전이면 null */
     this.localSide = localSide;
     this.#handoffEnabled = handoff; this.aimNumbers = aimNumbers;
@@ -6389,6 +6555,21 @@ class Game {
   get active() { return this.characters[this.turns.current]; }
   opponentOf(c) { return this.characters.find(o => o !== c); }
   dispose() { this.world.dispose(); }
+  /** 카메라가 볼 곳: 날아가는 탄 → 지금 차례 캐릭터 */
+  #focus() {
+    const p = this.projectiles.find(q => q.owner && Math.hypot(q.vx, q.vy) > 0.5 && q.x > -50 && q.x < W + 50 && q.y < H);
+    if (p) return [p.x, p.y];
+    const a = this.active;
+    return a?.alive ? [a.x, a.centerY] : [W / 2, H / 2];
+  }
+  #turnSeen = -1;
+  /** 매 화면 프레임 카메라 움직이기 (앱 루프가 부름). 차례가 바뀌면 다시 따라감 */
+  updateView(dt) {
+    if (this.turns.turnNumber !== this.#turnSeen) { this.#turnSeen = this.turns.turnNumber; this.view.resume(); }
+    if (this.projectiles.length) this.view.resume();
+    const [fx, fy] = this.#focus();
+    this.view.update(fx, fy, dt);
+  }
   get aim() { return this.#aim; }
   get awaitingHandoff() { return this.#awaitingHandoff; }
   /** 지금 현재 플레이어가 조작할 수 있는가 */
@@ -6512,7 +6693,7 @@ class Game {
   comboKey(k) {
     const c = this.#combo;
     if (!c || !this.isMyTurn || this.#defer(['key', k])) return;
-    if (c.keys[c.idx] !== k) { this.floatText(W / 2, 280, '틀렸어요!', '#ff6b6b'); this.#finishCombo(false); return; }
+    if (c.keys[c.idx] !== k) { this.#comboText('틀렸어요!', '#ff6b6b'); this.#finishCombo(false); return; }
     if (++c.idx >= c.keys.length) this.#finishCombo(true);
   }
   /** 손가락: 화면의 키 칸을 차례로 누름 (캔버스 좌표) */
@@ -6520,20 +6701,22 @@ class Game {
     const c = this.#combo;
     if (!c || !this.isMyTurn || this.#defer(['tap', x, y])) return;
     const i = Game.#comboBoxes(c).findIndex(b => x > b.x && x < b.x + b.s && y > b.y && y < b.y + b.s);
-    if (i >= 0) { if (i === c.idx) { if (++c.idx >= c.keys.length) this.#finishCombo(true); } else { this.floatText(W / 2, 280, '틀렸어요!', '#ff6b6b'); this.#finishCombo(false); } }
+    if (i >= 0) { if (i === c.idx) { if (++c.idx >= c.keys.length) this.#finishCombo(true); } else { this.#comboText('틀렸어요!', '#ff6b6b'); this.#finishCombo(false); } }
   }
-  static #comboBoxes(c) { const s = 120, gap = 24, x0 = W / 2 - (c.keys.length * s + (c.keys.length - 1) * gap) / 2; return c.keys.map((k, i) => ({ k, x: x0 + i * (s + gap), y: 150, s })); }
+  /** 콤보 알림 글자는 화면 가운데 (세계 좌표로 바꿔 띄움) */
+  #comboText(t, color) { const p = this.view.toWorld(VW / 2, 280); this.floatText(p.x, p.y, t, color); }
+  static #comboBoxes(c) { const s = 120, gap = 24, x0 = VW / 2 - (c.keys.length * s + (c.keys.length - 1) * gap) / 2; return c.keys.map((k, i) => ({ k, x: x0 + i * (s + gap), y: 150, s })); }
   #drawCombo(ctx) {
     const c = this.#combo, left = Math.max(0, c.left / c.total);
-    ctx.fillStyle = '#0f1222bb'; ctx.fillRect(0, 100, W, 230);
+    ctx.fillStyle = '#0f1222bb'; ctx.fillRect(0, 100, VW, 230);
     ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('키 콤보! 차례로 누르면 +2발', W / 2, 136);
+    ctx.fillText('키 콤보! 차례로 누르면 +2발', VW / 2, 136);
     Game.#comboBoxes(c).forEach((b, i) => {
       ctx.fillStyle = i < c.idx ? '#6bd17a' : i === c.idx ? '#ff9f1c' : '#353a54';
       ctx.beginPath(); ctx.roundRect(b.x, b.y, b.s, b.s, 16); ctx.fill();
       ctx.fillStyle = i < c.idx ? '#10241a' : '#fff'; ctx.font = 'bold 64px sans-serif'; ctx.fillText(b.k, b.x + b.s / 2, b.y + 84);
     });
-    ctx.fillStyle = '#ff9f1c'; ctx.fillRect(W / 2 - 200, 300, 400 * left, 10);
+    ctx.fillStyle = '#ff9f1c'; ctx.fillRect(VW / 2 - 200, 300, 400 * left, 10);
   }
   /* --- 맵 장치 조작 (작업장 PC 등) --- */
   get interaction() {
@@ -6613,7 +6796,7 @@ class Game {
     this.fx.update(this);
     if (!this.fx.step()) return;
     const c = this.active;
-    if (this.#combo && --this.#combo.left <= 0) { this.floatText(W / 2, 280, '시간 초과', '#a9adc1'); this.#finishCombo(false); }
+    if (this.#combo && --this.#combo.left <= 0) { this.#comboText('시간 초과', '#a9adc1'); this.#finishCombo(false); }
     if (!this.busy && !this.aim) {
       if (input.face) c.faceTo(input.face);   // 빈 곳 톡 · 비스듬한 점프
       const mir = c.controlsMirrored; // 착신 전환: 좌우가 뒤바뀜
@@ -6639,7 +6822,9 @@ class Game {
     }
   }
   draw() {
-    const ctx = this.ctx;
+    const ctx = this.ctx, view = this.view, screen = () => ctx.setTransform(1, 0, 0, 1, 0, 0);
+    screen(); ctx.fillStyle = '#141833'; ctx.fillRect(0, 0, VW, VH);
+    view.apply(ctx);   // 여기부터 세계 좌표 (카메라 적용)
     // 탄·기믹의 판자 그림 목록 (2D·3D 렌더러가 같은 목록을 그림)
     const props = [...this.hazards.flatMap(h => h.sprites()), ...this.supply.sprites(), ...this.projectiles.flatMap(p => p.sprites())];
     this.world.render(this, ctx, props); // 배경 + 지형 (+ 3D면 캐릭터와 소품까지)
@@ -6650,9 +6835,11 @@ class Game {
     this.fx.drawTrails(ctx, this);
     this.world.drawProps(ctx, props);   // 2D면 여기서 소품
     this.world.drawActors(this, ctx);   // 2D면 여기서 캐릭터 몸
+    screen();   // 몸에 붙는 바·글자는 캔버스 좌표 (확대해도 같은 크기)
     this.#drawSkillAura(ctx);
     this.characters.forEach(ch => ch.drawHud(ctx, ch === this.active && !this.over && !this.#ending, this.world.hudAnchor(ch)));
     this.#drawSkillBubble(ctx);
+    view.apply(ctx);
     this.projectiles.forEach(p => p.drawExtras(ctx));
     this.fx.drawSpeedLines(ctx, this);
     this.particles.forEach(p => { ctx.globalAlpha = clamp(p.life / 30, 0, 1); ctx.fillStyle = p.color; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); });
@@ -6662,11 +6849,12 @@ class Game {
     this.#drawRangeGuide(ctx);
     this.#drawCallerId(ctx);
     if (this.aim) this.#drawAim(ctx);
-    if (this.#combo) this.#drawCombo(ctx);
-    ctx.font = 'bold 18px sans-serif';
-    this.texts.forEach(t => { ctx.globalAlpha = clamp(t.life / 30, 0, 1); ctx.fillStyle = t.color; ctx.textAlign = 'center'; ctx.fillText(t.text, t.x, t.y); });
+    screen();
+    ctx.font = 'bold 18px sans-serif';   // 떠오르는 글자: 세계 위치에, 크기는 그대로
+    this.texts.forEach(t => { const p = view.toCanvas(t.x, t.y); ctx.globalAlpha = clamp(t.life / 30, 0, 1); ctx.fillStyle = t.color; ctx.textAlign = 'center'; ctx.fillText(t.text, p.x, p.y); });
     ctx.globalAlpha = 1;
-    this.fx.drawScreen(ctx);
+    if (this.#combo) this.#drawCombo(ctx);
+    this.fx.drawScreen(ctx, view);
   }
   /** 전화기·라벨기: 어두운 맵에서도 상대 위치를 표시 */
   #drawCallerId(ctx) {
@@ -7008,6 +7196,7 @@ class OnlineLobby {
   constructor(flow) {
     this.#flow = flow;
     $('sonline').onclick = () => { tap(); this.#session ? this.#confirmLeave() : this.#show(); };
+    $('sonline2').onclick = () => $('sonline').onclick();
     $('onlClose').onclick = () => { if (!this.#session && this.#busy) this.#cancel(); $('online').classList.add('hidden'); };
     $('onlHost').onclick = () => this.#host();
     $('onlJoin').onclick = () => this.#join();
@@ -7194,11 +7383,14 @@ class SkillProbe {
   }
   static #canvas = null;
   static #game(picks, x0, x1) {
-    SkillProbe.#canvas ??= Object.assign(document.createElement('canvas'), { width: W, height: H });
+    SkillProbe.#canvas ??= Object.assign(document.createElement('canvas'), { width: VW, height: VH });
+    SkillProbe.#outer = [W, H];   // 큰 맵 대전 중이어도 연습 판은 기본 크기 (끝나면 #done이 되돌림)
     const g = new Game(SkillProbe.#canvas, picks, { map: SkillProbe.#map(x0, x1), handoff: false });
     g.wind.lock(0, 99);
     return g;
   }
+  static #outer = null;
+  static #done(g) { try { g.dispose(); } finally { if (SkillProbe.#outer) WorldSize.set(SkillProbe.#outer); SkillProbe.#outer = null; } }
   /** 탄이 날아가는 동안·콤보를 끝까지 진행 */
   static #settle(g, n = 900) {
     const input = { left: false, right: false, jump: false };
@@ -7232,16 +7424,16 @@ class SkillProbe {
   /** 한 칸 시험 (generator: 한 단계씩 나눠서 해 화면이 멈추지 않게) */
   static *profile(cls, foeCls, slot) {
     const g0 = SkillProbe.#game([cls, foeCls], 300, 1000), a0 = g0.characters[0], w = aiWeaponOf(a0, slot);
-    if (!w) { g0.dispose(); return null; }
+    if (!w) { SkillProbe.#done(g0); return null; }
     const prof = new SkillProfile(slot, w.cost, w.name);
-    g0.dispose();
+    SkillProbe.#done(g0);
     // 1) 탄 궤적: 각도·힘 두 번 쏴서 속도 = s × 힘 + c 를 맞춤
     const shots = [];
     for (const [deg, p] of [[45, 1], [30, 0.5]]) {
       const g = SkillProbe.#game([cls, foeCls], 300, 1000), a = g.characters[0];
       try { const r = SkillProbe.#launchOf(g, a, slot, deg * Math.PI / 180, p); if (r && !r.none) shots.push({ ...r, p, ang0: deg * Math.PI / 180 }); }
       catch (e) { console.warn('AI 시험 오류', w.name, e); }
-      g.dispose(); yield;
+      SkillProbe.#done(g); yield;
     }
     if (shots.length === 2 && !shots[0].carrier && !shots.every(x => x.ballistic)) prof.kind = 'direct';   // 곧게 가거나 지형을 뚫는 탄: 바로 겨눔
     else if (shots.length === 2 && !shots[0].carrier) {
@@ -7265,7 +7457,7 @@ class SkillProbe {
         }
       } catch (e) { console.warn('AI 시험 오류', w.name, d, e); }
       prof.samples.push({ d, dmg, self });
-      g.dispose(); yield;
+      SkillProbe.#done(g); yield;
     }
     // 3) 회복 스킬인가: 체력을 깎아 두고 써 봄
     if (!prof.harmful) {
@@ -7274,7 +7466,7 @@ class SkillProbe {
         a.takeDamage(40); const h0 = a.hp; g.weaponSlot = slot;
         if (g.fire(Math.PI / 4, 0.6)) { SkillProbe.#settle(g); prof.heal = Math.max(0, a.hp - h0); }
       } catch (e) { console.warn('AI 시험 오류', w.name, e); }
-      g.dispose(); yield;
+      SkillProbe.#done(g); yield;
     }
     return prof;
   }
@@ -7579,6 +7771,7 @@ class AiPilot {
   #moveFor() {
     const a = this.a, o = this.o, L = this.level, book = this.#book;
     const dx = Math.abs(o.x - a.x), reach = book.mainReach;
+    if (dx > 900) return new ApproachMove(Math.min(reach, 760));   // 넓은 맵: 너무 멀면 먼저 다가감
     if (reach < 400) return dx > reach * 0.8 ? new ApproachMove(reach) : new HoldMove();
     const foeMelee = ROSTER.find(r => o instanceof r.cls)?.role === 'melee';
     if (L.kite && foeMelee && dx < 300) return new KiteMove(360);
@@ -7653,6 +7846,8 @@ class AiMatch {
   static #idle = { left: false, right: false, jump: false, face: 0, jumpUp: false };
   constructor(levelId, side = 1) { this.#level = AiLevel.find(levelId); this.#side = side; }
   get level() { return this.#level; }
+  /** 대전 중 난이도 바꾸기 (다음 행동부터) */
+  setLevel(id) { this.#level = AiLevel.find(id); if (this.#pilot) this.#pilot.level = this.#level; }
   get side() { return this.#side; }
   get book() { return this.#book; }
   /** 지금 컴퓨터가 무엇을 하는지 (HUD 글자) */
@@ -7931,7 +8126,7 @@ class MapThumbs {
       const g = x.createLinearGradient(0, 0, 0, 160);
       g.addColorStop(0, m.dark ? '#141833' : '#bcd7f5'); g.addColorStop(1, m.dark ? '#2a2f55' : '#eef5ff');
       x.fillStyle = g; x.fillRect(0, 0, 320, 160);
-      try { x.save(); x.scale(320 / W, 160 / H); new Terrain(m).draw(x); x.restore(); } catch { /* 그림 실패해도 이름은 보임 */ }
+      try { WorldSize.with(m.size, () => { x.save(); x.scale(320 / W, 160 / H); new Terrain(m).draw(x); x.restore(); }); } catch { /* 그림 실패해도 이름은 보임 */ }
       MapThumbs.#cache.set(m.id, c.toDataURL('image/png'));
     }
     return MapThumbs.#cache.get(m.id);
@@ -7985,6 +8180,10 @@ class AiModeMenu {
     $('ailist').querySelectorAll('[data-ai]').forEach(b => b.onclick = () => this.#choose(AiLevel.find(b.dataset.ai)));
     $('aiOff').classList.toggle('hidden', !this.#current);
   }
+  /** 창 열기 (뒤로 버튼으로 난이도 다시 고르기) */
+  open() { this.#render(); $('aimodal').classList.remove('hidden'); }
+  get isOpen() { return !$('aimodal').classList.contains('hidden'); }
+  close() { $('aimodal').classList.add('hidden'); }
   #choose(level) {
     tap(); $('aimodal').classList.add('hidden');
     this.show(level); this.#onPick(level);
@@ -8008,6 +8207,7 @@ class SelectFlow {
     document.querySelectorAll('[data-sback]').forEach(b => b.onclick = () => history.back());
     document.querySelectorAll('[data-sgear]').forEach(b => b.onclick = () => $('smodal').classList.remove('hidden'));
     $('smClose').onclick = () => $('smodal').classList.add('hidden');
+    $('smExit').onclick = () => { $('smodal').classList.add('hidden'); app.quitAll(); };
     $('optReveal').onchange = () => this.#cur?.enter();
     $('shandGo').onclick = () => $('shand').classList.add('hidden');
     addEventListener('popstate', () => this.#back());
@@ -8017,6 +8217,10 @@ class SelectFlow {
     this.#go(this.#char);
   }
   get lobby() { return this.#lobby; }
+  /** 대전 중 뒤로 버튼 (앱이 정함: 메뉴 열기) */
+  onGameBack = null;
+  /** 대전 중 난이도만 바꿈 (고른 캐릭터는 그대로) */
+  setAi(level) { if (this.#session || !this.#tracker.ai) return; this.#tracker.ai = level; this.#aiMenu.show(level); try { localStorage.setItem('omw.ai', level.id); } catch { /* 무시 */ } }
   /** 컴퓨터와 대전 켜기(난이도)·끄기(null). 고르던 캐릭터는 처음부터 */
   #setAi(level) {
     if (this.#session) { this.#aiMenu.show(null); return; }   // 온라인 중에는 안 됨
@@ -8088,11 +8292,13 @@ class SelectFlow {
   }
   #back() {
     $('shand').classList.add('hidden'); $('smodal').classList.add('hidden');
-    if (!this.#active) { this.#push(); return; }           // 대전 중: 앱을 나가지 않음
+    if (!this.#active) { this.#push(); this.onGameBack?.(); return; }   // 대전 중: 앱을 나가지 않고 메뉴를 엶
+    if (this.#aiMenu.isOpen) { this.#aiMenu.close(); this.#push(); return; }
     if (this.#cur.onBack()) { this.#push(); return; }
     if (this.#cur === this.#map) { this.#tracker.undo(); this.#sendPick(); this.#go(this.#char); this.#onlineReady(); return; }
     if (this.#tracker.undo()) { this.#sendPick(); this.#wait(null); this.#go(this.#char); return; }
     this.#push();                                         // 첫 화면: 앱을 나가지 않게 막음
+    if (this.#tracker.ai) this.#aiMenu.open();            // 컴퓨터 대전: 첫 화면에서 뒤로 = 난이도 다시 고르기
   }
 }
 /* ---------- 화면 연결 ---------- */
@@ -8473,11 +8679,12 @@ class GestureInput extends InputSource {
   }
   /** 화면 좌표 → 게임 좌표 */
   #point(e) {
-    const r = this.#canvas.getBoundingClientRect(), k = W / r.width;
-    return { x: e.clientX, y: e.clientY, wx: (e.clientX - r.left) * k, wy: (e.clientY - r.top) * k, type: e.pointerType };
+    const r = this.#canvas.getBoundingClientRect(), k = VW / r.width, cx = (e.clientX - r.left) * k, cy = (e.clientY - r.top) * k;
+    const w = this.app.game ? this.app.game.view.toWorld(cx, cy) : { x: cx, y: cy };   // 카메라(확대·이동)를 거꾸로
+    return { x: e.clientX, y: e.clientY, cx, cy, wx: w.x, wy: w.y, type: e.pointerType };
   }
-  /** 게임 좌표의 한 점이 화면에서 몇 px 떨어졌나 */
-  #screenDist(p, x, y) { const s = this.app.viewScale; return Math.hypot((p.wx - x) * s, (p.wy - y) * s); }
+  /** 캔버스 좌표의 한 점이 화면에서 몇 px 떨어졌나 */
+  #screenDist(p, x, y) { const s = this.app.viewScale; return Math.hypot((p.cx - x) * s, (p.cy - y) * s); }
   #near(p, ch) {
     if (!ch?.alive) return false;
     const a = this.app.game.world.bodyAnchor(ch), s = this.app.viewScale;
@@ -8485,8 +8692,8 @@ class GestureInput extends InputSource {
   }
   /** 처음 누른 곳: 조준 손잡이 / 내 캐릭터 / 상대 캐릭터 / 빈 곳 */
   #zone(p) {
-    const g = this.app.game, tip = g.aimTip();
-    if (tip && g.aim.locked && g.isMyTurn && this.#screenDist(p, tip[0], tip[1]) < 44) return 'handle';
+    const g = this.app.game, t = g.aimTip(), tip = t && g.view.toCanvas(t[0], t[1]);
+    if (tip && g.aim.locked && g.isMyTurn && this.#screenDist(p, tip.x, tip.y) < 44) return 'handle';
     if (g.isMyTurn && this.#near(p, g.active)) return 'self';
     const foe = g.characters.find(c => c !== g.active);
     if (this.#near(p, foe)) return 'foe';
@@ -8504,7 +8711,7 @@ class GestureInput extends InputSource {
       if (!g || this.#g) return;
       if (e.button === 2) { if (g.isMyTurn) g.cancelAim(); return; }
       const p = this.#point(e);
-      if (g.combo) { if (p.wx >= 0 && p.wx <= W && p.wy >= 0 && p.wy <= H) g.comboTap(p.wx, p.wy); e.preventDefault(); return; }
+      if (g.combo) { if (p.cx >= 0 && p.cx <= VW && p.cy >= 0 && p.cy <= VH) g.comboTap(p.cx, p.cy); e.preventDefault(); return; }
       e.preventDefault();
       try { st.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
       this.#g = { id: e.pointerId, sx: p.x, sy: p.y, t: performance.now(), moved: 0, zone: this.#zone(p), mode: 'pending', action: null, type: p.type, ly: p.y, lt: performance.now() };
@@ -8634,9 +8841,21 @@ class GameMenu {
     $('gFs').classList.toggle('hidden', !FullscreenController.supported);
     document.addEventListener('fullscreenchange', () => $('gFs').textContent = FullscreenController.on ? '전체 화면 끄기' : '전체 화면');
     $('gQuit').onclick = () => { $('gmenu').classList.add('hidden'); app.restart(); };
+    $('gExit').onclick = () => { $('gmenu').classList.add('hidden'); app.quitAll(); };
     $('rotGo').onclick = () => { $('rotate').classList.add('hidden'); app.portraitOk = true; };
   }
+  /** 뒤로 버튼: 메뉴 열기 ↔ 닫기 */
+  toggle() { if ($('gmenu').classList.contains('hidden')) this.open(); else $('gmenu').classList.add('hidden'); }
+  /** 컴퓨터 대전이면 난이도 칩 (누르면 바로 바뀜) */
+  #aiLevels() {
+    const bot = this.#app.ai;
+    $('gAi').classList.toggle('hidden', !bot);
+    if (!bot) return;
+    $('gAiLevels').innerHTML = AiLevel.LIST.map(l => `<button class="gbtn ${l.id === bot.level.id ? 'on' : ''}" data-lv="${l.id}">${l.icon} ${l.name}</button>`).join('');
+    $('gAiLevels').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { this.#app.setAiLevel(b.dataset.lv); this.#aiLevels(); });
+  }
   open() {
+    this.#aiLevels();
     const online = !!this.#app.net;
     $('optAimNum2').checked = $('optAimNum').checked;
     $('gQuit').classList.toggle('hidden', online);
@@ -8655,7 +8874,7 @@ class App {
   game = null; messages = new HudMessages(); coach = new CoachHint(); skillInfo = new SkillInfoPanel($('skillInfo')); portraitOk = false; viewScale = 1;
   constructor() {
     this.#fitter = new ViewportFitter($('stage'), $('wrap'));
-    this.#fitter.onFit(() => { this.viewScale = $('wrap').getBoundingClientRect().width / W || 1; });
+    this.#fitter.onFit(() => { this.viewScale = $('wrap').getBoundingClientRect().width / VW || 1; });
     this.#fitter.fit();
     this.#bleed = new BleedPainter($('bleed'), $('stage'), $('wrap'));
     this.#handoff = new HandoffScreen($('handoff'), () => this.confirmHandoff());
@@ -8664,8 +8883,15 @@ class App {
     $('restart').onclick = () => this.restart();
     this.#setupOptions();
     this.#menu = new GameMenu(this);
+    $('quitBack').onclick = () => { $('quitScreen').classList.add('hidden'); this.restart(); };
+    // 확대·축소: 버튼, 마우스 휠 (2026-12-09)
+    $('zoomIn').onclick = () => this.game?.view.step(1);
+    $('zoomOut').onclick = () => this.game?.view.step(-1);
+    $('zoomFit').onclick = () => this.game?.view.toggleFit();
+    $('stage').addEventListener('wheel', e => { if (!this.game) return; e.preventDefault(); this.game.view.step(e.deltaY < 0 ? 1 : -1); }, { passive: false });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.game) this.#wake.request(); });
     this.#flow = new SelectFlow((picks, mapId, online, ai) => this.#start(picks, mapId, online, ai), () => this.restart());
+    this.#flow.onGameBack = () => { if (this.game) this.#menu.toggle(); };
     requestAnimationFrame(t => this.#loop(t, t));
   }
   #setupOptions() {
@@ -8736,6 +8962,22 @@ class App {
   }
   get net() { return this.#net; }
   get ai() { return this.#ai; }
+  /** 대전 중 컴퓨터 난이도 바꾸기 (선택 화면 버튼·저장도 같이) */
+  setAiLevel(id) {
+    this.#ai?.setLevel(id);
+    this.#flow.setAi(AiLevel.find(id));
+    this.#panels.forEach((p, i) => { if (this.#ai && i === this.#ai.side) p.label = `🤖${this.#ai.level.name}`; });
+    this.messages.toast(`컴퓨터 난이도: ${AiLevel.find(id).name}`);
+  }
+  /** 완전 종료: 대전을 치우고 전체 화면을 끄고, 창을 닫아 봄 (브라우저가 막으면 안내 화면) */
+  quitAll() {
+    this.game?.dispose(); this.game = null; this.#net?.session?.close?.(); this.#net = null; this.#ai = null;
+    $('over').classList.add('hidden'); $('rotate').classList.add('hidden'); this.#handoff.sync(null);
+    if (FullscreenController.on) document.exitFullscreen().catch(() => {});
+    $('select').classList.add('hidden');
+    $('quitScreen').classList.remove('hidden');
+    try { window.close(); } catch { /* 브라우저가 막음 */ }
+  }
   restart() {
     this.game?.dispose(); this.game = null; this.#net = null; this.#ai = null;
     $('wrap').style.transform = '';
@@ -8744,7 +8986,7 @@ class App {
   }
   /** 게임 좌표 → 화면(#hud 안) 좌표 */
   #toHud(x, y) {
-    const r = $('wrap').getBoundingClientRect(), s = r.width / W;
+    const r = $('wrap').getBoundingClientRect(), s = r.width / VW;
     return [r.left + x * s, r.top + y * s];
   }
   #place(el, x, y) { const [sx, sy] = this.#toHud(x, y); el.style.left = `${Math.round(sx)}px`; el.style.top = `${Math.round(sy)}px`; }
@@ -8773,6 +9015,8 @@ class App {
       this.messages.banner(game.localSide === null ? `P${t.current + 1} ${a.displayName} 차례` : mine ? '내 차례!' : bot ? `🤖 컴퓨터 ${a.displayName} 차례` : '상대 차례', color);
     }
     this.#roundBar(game);
+    const v = game.view;   // 확대·축소 버튼: 끝이면 흐리게, 전체 보기 중이면 켜짐
+    d.prop($('zoomIn'), 'disabled', v.zoom >= View.MAX - 0.01); d.prop($('zoomOut'), 'disabled', v.isFit); d.cls($('zoomFit'), 'on', v.isFit && v.fit < 1);
     const [ox, oy] = game.fx.offset, tf = ox || oy ? `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)` : '';
     if ($('wrap').style.transform !== tf) $('wrap').style.transform = tf;
     const left = t.timeLeft;
@@ -8802,14 +9046,14 @@ class App {
     // 손짓 힌트: 처음 몇 차례만, 내 캐릭터 옆
     const hint = $('hint'), txt = act && !aim && !game.combo ? this.coach.text : '';
     if (!txt) d.className(hint, 'hidden');
-    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < W - 260; d.className(hint, right ? 'r' : 'l'); this.#place(hint, b.x + (right ? 46 : -46), b.y); }
+    if (txt) { if (hint.innerHTML !== txt) hint.innerHTML = txt; const b = game.world.bodyAnchor(a), right = b.x < VW - 260; d.className(hint, right ? 'r' : 'l'); this.#place(hint, b.x + (right ? 46 : -46), b.y); }
     if (game.over && $('over').classList.contains('hidden')) {
       const win = game.characters.findIndex(c => c.alive);
       $('overText').textContent = win < 0 ? '무승부!' : bot ? (win === bot.side ? `🤖 컴퓨터(${bot.level.name}) ${game.characters[win].displayName} 승리…` : `🎉 승리! 컴퓨터(${bot.level.name})를 이겼어요`) : `P${win + 1} ${game.characters[win].displayName} 승리!`;
       $('over').classList.remove('hidden');
     }
   }
-  /** 알약 아래 판 막대: 5·10·15판(서든데스 단계) 점과 지금 위치 */
+  /** 알약 아래 판 막대: 6·10·14판(서든데스 단계) 점과 지금 위치 */
   #roundBar(game) {
     const R = 16, r = Math.min(game.turns.round, R), key = `${r}|${game.sudden.stage}`, bar = $('rbar');
     if (bar.dataset.k === key) return;
@@ -8823,10 +9067,11 @@ class App {
     if (this.game) {
       if (this.#net) this.#net.step(dt, this.input); else if (this.#ai) this.#ai.step(dt, this.input); else this.game.update(dt, this.input);
       this.input.jump = false; this.input.jumpUp = false; this.input.face = 0;
-      this.game.draw(); this.#updateHud();
+      this.game?.updateView(dt);
+      this.game?.draw(); this.#updateHud();
       const gl = $('wrap').querySelector('canvas.gl');
       this.#bleed.paint(gl ? [gl] : [this.#canvas]);
-    } else { const ctx = this.#canvas.getContext('2d'); ctx.fillStyle = '#141833'; ctx.fillRect(0, 0, W, H); }
+    } else { const ctx = this.#canvas.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#141833'; ctx.fillRect(0, 0, VW, VH); }
     requestAnimationFrame(t => this.#loop(t, now));
   }
 }
